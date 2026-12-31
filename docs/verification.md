@@ -1,0 +1,31 @@
+# What reaches the phone?
+
+Can the Mac send the right input to the current picture while ignoring a stale, stopped or view-only display? Run `DESKMIRROR_MEDIA=1 ./tools/check-link.sh` from a logged-in Mac desktop with Swift 6 and a JDK. After compilation it only uses loopback. It requires no device, pairing, credentials, or account.
+
+The `screenToSocketRoundTrip` test starts the real Mac listener with a temporary identity. VideoToolbox compresses a red and blue test pattern. A Java process uses the phone's certificate check and sends this H.264 over TLS. The Mac reads colors from the display layer’s decoded pixel buffer and injects local AppKit events into the phone view. No system-wide clicks are posted. The Java peer reads the raw frames, compares them with fixed expected bytes, and then passes them through the Android input authorization code.
+
+| Event | Independent check |
+| --- | --- |
+| First display, view only | A key and text are attempted. The next frame reaching Java must be Stop. |
+| Control enabled, 720 × 1560 | A click a quarter of the way from the top left produces a 125 ms contact at pixel (180, 390). The peer also checks Back, Unicode text and Home. |
+| Rotate during an unfinished drag | The old release and an old-generation text command produce no packet. |
+| New 1560 × 720 display | A 250 ms swipe from the upper right to the lower left maps from (1169, 180) to (390, 539). |
+| Authorization changes | Each received input must also be rejected against an older display, a locked phone, unavailable Accessibility and a missing target. |
+| Stop and late frames | A late video frame cannot restore the window. No extra input can precede Close. |
+
+For a negative control, changing the expected first x-coordinate in a disposable copy of `tools/StreamProbe.java` from hex `4000` to `4001` must produce an unexpected-input error. The unchanged probe must pass. The test is sensitive to a one-unit error in the transmitted coordinate even if it would round to the same Android pixel.
+
+The narrower tests cover malformed and fragmented frames, a wrong certificate, reusing a pairing invitation, a stale launch ID, valid reconnect, and Forget. Android JVM tests model the activity and service on Android 13 and 15. They simulate a completed connection to check that the capture prompt waits for focus and unlock, cancellation stays cancelled and a late grant after Mac closure does nothing.
+
+## Physical acceptance checks
+
+These are device checks to perform separately. No emulator or debugging is required.
+
+1. With both apps open on one trusted Wi-Fi, try camera-free pairing. Cancel once before approving both matching codes. Verify the idle link shows no picture.
+2. On the phone, enable control and approve the whole screen. In a disposable note, tap an empty field and type a sample phrase. Try a swipe, scroll, Back, Home and Recents. Rotate during a drag. Check that the release doesn’t tap the new orientation.
+3. Try playback with audio you own in a capture-eligible player. Check mute and unmute on the Mac. Some players block recording.
+4. Lock the phone. The picture and remote input must stop. Unlocking alone must not restart the share. Try a short Wi-Fi interruption. A reconnect must leave capture stopped.
+5. Close the Mac app and confirm that the phone’s ongoing connection ends. Open both again. Confirm the pairing is reused, the saved options are shown and Android still requests sharing approval. Cancel, switch to view-only, approve again and verify that the Mac no longer controls the phone.
+6. If testing revocation, use Forget on a disposable pairing. Pair again with the in-app QR reader and check that control and audio start off.
+
+A passing local run does not measure Wi-Fi discovery on your router, camera focus, the Galaxy encoder, actual Accessibility actions, playback eligibility, battery behavior or end-to-end latency.

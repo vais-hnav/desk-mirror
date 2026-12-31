@@ -70,8 +70,8 @@ DESKMIRROR_MEDIA=1 ./tools/check-link.sh
 ./tools/check-qr.sh
 ```
 
-`check-link.sh` runs the Swift suite with two loopback connections. A Java client uses the companion’s certificate check and framing against the Swift listener. A separate system TLS client independently derives the matching code. A logged-in Mac desktop is needed for the synthetic media checks. These read red and blue pixels from the H.264 renderer and stereo PCM samples from an offline audio engine. The probes use disposable identities and leave your real pairing untouched.
+`check-link.sh` runs the Swift suite with real loopback TLS connections. A Java client uses the companion’s certificate check and framing against the Swift listener. A separate system TLS client independently derives the matching code. A logged-in Mac desktop is needed for the synthetic media checks. These read red and blue pixels from the H.264 renderer and stereo PCM samples from an offline audio engine. The probes use disposable identities and leave your real pairing untouched.
 
 `check-qr.sh` renders the Mac QR component at 2× with a fixed fictional invitation. It checks for blurred module edges, then uses the companion’s ZXing scanner at 18 simulated sizes and four rotations, with padded camera rows. All 72 decodes must match the independent expected text exactly. This test reuses the Android build’s cached ZXing jar. It does not measure a real camera’s focus or exposure.
 
-See the [protocol](docs/protocol.md) and [shared examples](fixtures/wire.txt). These tests cannot establish the speed or compatibility of a particular phone, Wi-Fi network or Android app.
+See the [verification guide](docs/verification.md), [protocol](docs/protocol.md) and [shared examples](fixtures/wire.txt). These tests cannot establish the speed or compatibility of a particular phone, Wi-Fi network or Android app.

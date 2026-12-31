@@ -51,12 +51,16 @@ public class TLSProbe {
         }
     }
 
-    public static void main(String[] args) throws Exception {
-        String[] parts = new BufferedReader(new InputStreamReader(System.in)).readLine().split("\\|");
+    static void invitation(String line) {
+        String[] parts = line.split("\\|");
         port = Integer.parseInt(parts[2]);
         pin = HexFormat.of().parseHex(parts[3]);
         run = HexFormat.of().parseHex(parts[4]);
         ticket = HexFormat.of().parseHex(parts[5]);
+    }
+
+    public static void main(String[] args) throws Exception {
+        invitation(new BufferedReader(new InputStreamReader(System.in)).readLine());
         try (var invalid = dial(new byte[32])) {
             throw new AssertionError("Accepted the wrong TLS certificate");
         } catch (SSLHandshakeException expected) { /* expected */ }
