@@ -1,31 +1,64 @@
 # DeskMirror
 
-Mirror an Android phone on a Mac over local Wi-Fi. The Android companion requires no USB or wireless debugging. The first target is a Galaxy S24 Ultra running Android 13 or later.
+See and control your Android phone in a Mac window over local Wi-Fi. DeskMirror pairs one Mac with one phone. It uses Android’s screen sharing and Accessibility APIs. It needs no USB debugging, wireless debugging, online account or relay server.
 
-Pair over local Wi-Fi and share a live screen with optional playback audio and Mac control.
+The first hardware target is the Samsung Galaxy S24 Ultra. The companion targets **Android 13 or later** and the Mac app requires **macOS 15 or later**. Physical phone testing is still pending. This version has no iPhone companion.
 
-## Check a connection
+## Get the two apps
 
-1. Build the Mac app with `./mac/build.sh` and open `dist/DeskMirror.app`. Allow local network access.
-2. Build the Android companion as described below. Install your own build on your phone. Open DeskMirror, allow its notification and, on Android 17+, local network access.
-3. Join the same Wi-Fi network. Scan the Mac’s QR code inside the phone app or select the nearby Mac by name and compare both codes. Confirm only when they match.
-4. On the phone, optionally enable **Playback audio** and **Mac control**. Tap **Share screen** and approve sharing the entire screen. Locking the phone, choosing **Stop** on the Mac or losing the connection ends capture. The idle link can stay open while locked. Reconnecting never restarts sharing.
-5. Close the Mac window. Its listener stops. Open both apps again to reconnect. If Wi-Fi drops, the phone retries only for the same Mac launch. Forget removes the stored pairing. If the other device is offline, forget it there as well.
+From a checkout on your Mac, install the Apple command line tools with Swift 6, JDK 21, the Android SDK platform 37.0 and Build Tools 36.0.0. Set `JAVA_HOME` and `ANDROID_HOME` and put the JDK tools on your path. Accept the Android SDK licenses for your installation. Run these commands from the repository root.
 
-Android requires [fresh capture permission](https://developer.android.com/media/grow/media-projection) each time. Protected screens can appear black. [Playback capture](https://developer.android.com/media/platform/av-capture) needs Android’s audio permission and the playing app’s cooperation. DeskMirror requests playback from media and games, never microphone input.
+```sh
+./mac/build.sh
+./android/package.sh
+```
 
-The Mac stores its identity and a hash of the phone credential in Keychain. Android stores the credential encrypted with an Android Keystore key. Anyone who can see a live QR invitation could try to pair. Keep the code private.
+- Open **`dist/DeskMirror.app`** on the Mac that built it. This is a local, ad hoc signed build for that Mac’s CPU. It has no Developer ID notarization.
+- Transfer **`dist/DeskMirror.apk`** privately to your phone, open it in My Files and review Android’s install prompts. Install only a build you trust. Device policy or [Samsung Auto Blocker](https://www.samsung.com/us/support/answer/ANS10003636/) can prevent installation.
+- Keep the private **`.signing/`** folder with your local project. The Android packaging script creates a signing identity there on first use and reuses it for updates. Back it up securely. Never share it or commit it. The APK and Mac app are excluded from Git.
 
-## Control your phone
+## First connection
 
-On the phone, choose **Set up Mac control** and review Android’s Accessibility permission. For a Galaxy phone, look under **Accessibility → Installed apps → DeskMirror control**. Return to DeskMirror and turn on **Mac control** for this share. The system service stays enabled until you switch it off. A fresh share starts with control off.
+1. Connect the phone and Mac to the same trusted Wi-Fi. Use a private IPv4 network that allows devices to talk to each other. Guest networks with client isolation can block the connection.
+2. Open both apps. Allow the Mac’s local network request. On Android, allow the ongoing notification and, on Android 17 or later, local network access.
+3. On the phone, tap **Scan Mac QR code** and scan the code in the Mac app. Keep the code private. It grants pairing access and expires after two minutes. To pair without a camera, choose the Mac under **Nearby Macs** and compare all eight characters. Confirm on both devices only if they match.
+4. Choose **View only** or set up control as described below. Turn on **Playback audio** if wanted. Tap **Share screen** and approve **the entire screen** in Android’s dialog. Notifications and other sensitive content can be visible on the Mac.
+5. Switch to any app. Android keeps the connection visible in a notification with stop actions. Use **Stop** on the Mac to end just the share. Closing the Mac app ends the session. Open both apps again to reconnect without pairing again.
 
-Click to tap, click and drag to swipe, or use vertical scrolling. Strokes are sent when you release. Right-click or press Escape for Back. The bottom toolbar provides Back, Home and Recents. Click a supported text field before typing. Android password fields marked as such reject keyboard commands. No clipboard sync is used.
+### Control your phone
 
-## Check the protocol
+On the phone, choose **Set up Mac control**. Review the system permission carefully. This lets the companion perform gestures and interact with text fields. On Galaxy phones, look under **Accessibility → Installed apps → DeskMirror control**. Android may [restrict sensitive settings](https://support.google.com/android/answer/12623953) on a locally installed app. You can mirror in view-only mode without granting Accessibility.
 
-On macOS 15 or newer with Swift 6, run `./mac/test.sh`. For Android, use JDK 17 or 21, the Android SDK platform 37.0 and Build Tools 36.0.0. Set `ANDROID_HOME`, then run `cd android && ./gradlew testDebugUnitTest assembleDebug` from the repository root.
+Return to DeskMirror and enable **Mac control** for this share. The Android service stays enabled until you switch it off in Settings. A fresh share starts with control off.
 
-With Java and Swift available, run `./tools/check-link.sh`. This adds two loopback checks. The Java client uses the companion’s certificate check and framing against the Swift listener. A separate system TLS client independently derives the matching code. Neither uses your Keychain or phone. See the [wire format](docs/protocol.md) and [shared examples](fixtures/wire.txt).
+| On the Mac | On the phone |
+| --- | --- |
+| Click, hold, or drag and release | Tap, long press, or swipe |
+| Scroll vertically | Swipe through a list |
+| Right-click or press Escape | Back |
+| Use Back, Home or Recents in the toolbar | Navigate Android |
+| Select an editable field, then type | Enter text in a supported field |
 
-Run `DESKMIRROR_MEDIA=1 ./tools/check-link.sh` from a logged-in Mac desktop to include a synthetic red and blue H.264 image and a stereo PCM reference. These tests read decoded pixels from an offscreen renderer and samples from an offline audio engine. They do not test Galaxy hardware.
+Strokes are sent when you release. Some apps ignore accessibility gestures or typing. DeskMirror rejects text entry in fields marked as passwords. There is no clipboard sync.
+
+### Limits and privacy
+
+Android requires [fresh permission for each screen share](https://developer.android.com/media/grow/media-projection#user-consent). Locking the phone ends sharing and control. The idle link can stay connected while locked. Protected screens can appear black. [Playback capture](https://developer.android.com/media/platform/av-capture) needs Android’s audio permission and the playing app’s cooperation. DeskMirror requests media and game playback and never opens microphone input.
+
+The Mac stores its identity and a hash of the phone credential in Keychain. Android stores the credential encrypted with an Android Keystore key. A Wi-Fi interruption ends capture. The phone retries the link for about 90 seconds, only for the same Mac launch. Rebooting or force-stopping requires reopening the phone app. To revoke trust use **Forget**. If the other device was offline, forget the pairing there too.
+
+If the Mac doesn’t appear, check local network permissions, Wi-Fi isolation and the Mac firewall, then use **Search again**. Discovery uses Bonjour. The QR code provides a direct address for first pairing.
+
+## Verification
+
+Run the following from the repository root. The first run downloads build and test dependencies. Android JVM tests use Robolectric and require no emulator or connected device.
+
+```sh
+(cd android && ./gradlew testDebugUnitTest lintDebug assembleDebug)
+./mac/test.sh
+DESKMIRROR_MEDIA=1 ./tools/check-link.sh
+```
+
+The last command runs the Swift suite with two loopback connections. A Java client uses the companion’s certificate check and framing against the Swift listener. A separate system TLS client independently derives the matching code. A logged-in Mac desktop is needed for the synthetic media checks. These read red and blue pixels from the H.264 renderer and stereo PCM samples from an offline audio engine. The probes use disposable identities and leave your real pairing untouched.
+
+See the [protocol](docs/protocol.md) and [shared examples](fixtures/wire.txt). These tests cannot establish the speed or compatibility of a particular phone, Wi-Fi network or Android app.
