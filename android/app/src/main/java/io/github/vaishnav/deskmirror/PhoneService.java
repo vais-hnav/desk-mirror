@@ -1,8 +1,9 @@
 package io.github.vaishnav.deskmirror;
 
 import android.app.*;
-import android.content.Intent;
+import android.content.*;
 import android.content.pm.ServiceInfo;
+import android.media.projection.*;
 import android.net.*;
 import android.os.*;
 import java.util.*;
@@ -10,6 +11,7 @@ import java.util.*;
 public final class PhoneService extends Service implements Discovery.Listener, PhoneLink.Events {
     private static final String CHANNEL = "connection";
     private static final String STOP = "io.github.vaishnav.deskmirror.STOP";
+    private static final String STOP_SHARE = "io.github.vaishnav.deskmirror.STOP_SHARE";
     private static final int NOTICE_ID = 1;
     private static final long RETRY_LIMIT = 90_000;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -19,6 +21,12 @@ public final class PhoneService extends Service implements Discovery.Listener, P
     private SessionWindow window;
     private Discovery discovery;
     private PhoneLink link;
+    private ScreenShare share;
+    private final BroadcastReceiver screenOff = new BroadcastReceiver() {
+        @Override public void onReceive(Context app, Intent event) {
+            endShare();
+        }
+    };
     private boolean running;
     private boolean connected;
     private boolean storeError;
@@ -37,6 +45,7 @@ public final class PhoneService extends Service implements Discovery.Listener, P
     @Override public void onCreate() {
         super.onCreate();
         store = new PairStore(this);
+        registerReceiver(screenOff, new IntentFilter(Intent.ACTION_SCREEN_OFF), RECEIVER_NOT_EXPORTED);
         try { saved = store.load(); }
         catch (Exception e) { storeError = true; status = "Can’t read this pairing. Forget it to start again."; }
         var channel = new NotificationChannel(CHANNEL, "Local connection", NotificationManager.IMPORTANCE_LOW);
@@ -47,6 +56,11 @@ public final class PhoneService extends Service implements Discovery.Listener, P
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent == null || STOP.equals(intent.getAction())) {
             finish("Connection stopped.", Wire.CLOSE);
+            return START_NOT_STICKY;
+        }
+        if (STOP_SHARE.equals(intent.getAction())) {
+            endShare();
+            if (!running) stopSelf();
             return START_NOT_STICKY;
         }
         if (!running) {
@@ -73,10 +87,14 @@ public final class PhoneService extends Service implements Discovery.Listener, P
         int flags = PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT;
         var open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), flags);
         var stop = PendingIntent.getService(this, 1, new Intent(this, PhoneService.class).setAction(STOP), flags);
-        return new Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_notification)
+        var notice = new Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle("DeskMirror").setContentText(status).setContentIntent(open)
-                .setOngoing(true).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE)
-                .addAction(new Notification.Action.Builder(null, "Stop", stop).build()).build();
+                .setOngoing(true).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE);
+        if (sharing()) {
+            var end = PendingIntent.getService(this, 2, new Intent(this, PhoneService.class).setAction(STOP_SHARE), flags);
+            notice.addAction(new Notification.Action.Builder(null, "Stop sharing", end).build());
+        }
+        return notice.addAction(new Notification.Action.Builder(null, "Disconnect", stop).build()).build();
     }
 
     void observe(Runnable listener) { observer = listener; }
@@ -84,6 +102,8 @@ public final class PhoneService extends Service implements Discovery.Listener, P
     String code() { return code; }
     boolean running() { return running; }
     boolean connected() { return connected; }
+    boolean sharing() { return share != null; }
+    PhoneLink consentTarget() { return connected ? link : null; }
     boolean connecting() { return link != null && !connected; }
     boolean paired() { return saved != null || storeError; }
     List<Discovery.Candidate> candidates() { return List.copyOf(nearby.values()); }
@@ -184,13 +204,63 @@ public final class PhoneService extends Service implements Discovery.Listener, P
 
     @Override public void command(PhoneLink source, Wire.Packet packet) {
         if (source != link || !connected) return;
-        // An idle connection never accepts remote input.
+        if (packet.kind() == Wire.STOP) endShare();
+    }
+
+    void startShare(PhoneLink approved, Intent grant, boolean audio) {
+        if (!connected || share != null || approved == null || approved != link || !unlocked()) return;
+        MediaProjection projection = null;
+        try {
+            startForeground(NOTICE_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+                    | ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
+            projection = getSystemService(MediaProjectionManager.class)
+                    .getMediaProjection(Activity.RESULT_OK, grant);
+            if (projection == null) throw new SecurityException("No projection grant");
+            // A callback from an old share must not tear down a later share.
+            Object token = new Object();
+            shareToken = token;
+            share = new ScreenShare(this, projection, link, audio, false,
+                    reason -> main.post(() -> {
+                        if (shareToken == token) clearShare(reason);
+                    }));
+            share.begin();
+            update(audio ? "Sharing screen and eligible audio." : "Sharing your screen.");
+        } catch (RuntimeException failed) {
+            if (projection != null) projection.stop();
+            clearShare(3);
+        }
+    }
+
+    private Object shareToken;
+
+    private boolean unlocked() {
+        return getSystemService(PowerManager.class).isInteractive()
+                && !getSystemService(KeyguardManager.class).isKeyguardLocked();
+    }
+
+    void endShare() {
+        if (share == null) return;
+        share.stop(0);
+        clearShare(0);
+    }
+
+    private void clearShare(int reason) {
+        shareToken = null;
+        share = null;
+        if (!running || !connected) return;
+        update(switch (reason) {
+            case 4 -> "Choose your entire screen to share. App windows aren’t supported.";
+            case 3 -> "Capture failed. Unlock your phone and approve a new share.";
+            default -> "Sharing stopped. Your screen is private.";
+        });
+        startForeground(NOTICE_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
     }
 
     @Override public void ended(PhoneLink source, int reason) {
         if (source != link) return;
         link = null;
         connected = false;
+        endShare();
         code = null;
         if (reason == Wire.FORGET) {
             forget();
@@ -233,6 +303,7 @@ public final class PhoneService extends Service implements Discovery.Listener, P
     private void finish(String message, int reason) {
         running = false;
         connected = false;
+        endShare();
         code = null;
         main.removeCallbacks(retry);
         stopDiscovery();
@@ -246,6 +317,7 @@ public final class PhoneService extends Service implements Discovery.Listener, P
 
     @Override public void onDestroy() {
         observer = null;
+        unregisterReceiver(screenOff);
         finish("Connection stopped.", Wire.CLOSE);
         super.onDestroy();
     }

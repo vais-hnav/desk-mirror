@@ -26,6 +26,7 @@ private struct Invitation: View {
 
 struct ConnectionView: View {
     @ObservedObject var host: MirrorHost
+    let notice: String?
 
     var body: some View {
         HStack(spacing: 0) {
@@ -137,8 +138,8 @@ struct ConnectionView: View {
             }.controlSize(.large)
         case .connected:
             title("Phone connected")
-            Text("Your phone’s screen is still private. You can leave the companion app in the background.")
-                .lineSpacing(3)
+            Text("Unlock your phone and tap Share screen in DeskMirror. Your screen stays private until you approve.").lineSpacing(3)
+            if let notice { Text(notice).foregroundStyle(.orange) }
             Button("Disconnect") { host.disconnect() }.controlSize(.large)
         case .failed(let explanation):
             title("Connection unavailable")

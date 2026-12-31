@@ -6,6 +6,7 @@ import android.content.*;
 import android.content.pm.PackageManager;
 import android.graphics.*;
 import android.graphics.drawable.GradientDrawable;
+import android.media.projection.*;
 import android.net.Uri;
 import android.os.*;
 import android.provider.Settings;
@@ -25,6 +26,37 @@ public final class MainActivity extends ComponentActivity {
     private boolean permissionPending;
     private boolean bound;
     private boolean canAutoOpen = true;
+    private boolean audio;
+    private PhoneLink consentTarget;
+
+    private final ActivityResultLauncher<String> soundPermission =
+            registerForActivityResult(new RequestPermission(), granted -> {
+                audio = granted;
+                if (!granted) toast("Playback sound is off. You can still share your screen.");
+                render();
+            });
+
+    private final ActivityResultLauncher<Intent> projection =
+            registerForActivityResult(new StartActivityForResult(), result -> {
+                PhoneLink target = consentTarget;
+                consentTarget = null;
+                if (result.getResultCode() == RESULT_OK && result.getData() != null
+                        && service != null && target != null && service.consentTarget() == target) {
+                    service.startShare(target, result.getData(), audio);
+                } else toast("Your screen stays private.");
+                audio = false;
+                render();
+            });
+
+    private void requestShare() {
+        if (service == null || service.sharing()) return;
+        consentTarget = service.consentTarget();
+        var manager = getSystemService(MediaProjectionManager.class);
+        Intent request = Build.VERSION.SDK_INT >= 34
+                ? manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
+                : manager.createScreenCaptureIntent();
+        projection.launch(request);
+    }
 
     private final ActivityResultLauncher<String[]> permissions =
             registerForActivityResult(new RequestMultiplePermissions(), granted -> {
@@ -134,7 +166,7 @@ public final class MainActivity extends ComponentActivity {
             return;
         }
         boolean connected = service.connected();
-        text(connected ? "Your Mac is ready" : service.code() != null ? "Match the codes"
+        text(service.sharing() ? "Sharing your screen" : connected ? "Your Mac is ready" : service.code() != null ? "Match the codes"
                 : service.running() ? "Connect your Mac" : "Disconnected", 31, WHITE, true, 24);
         text(service.status(), 16, DIM, false, 10);
         if (!service.running()) {
@@ -151,8 +183,17 @@ public final class MainActivity extends ComponentActivity {
             code.setPadding(0, dp(22), 0, dp(22));
             code.setBackground(round(PANEL));
             button("Codes match", service::confirm, true);
+        } else if (service.sharing()) {
+            text("Switch to any app. Locking the phone or losing Wi-Fi ends this share.", 16, DIM, false, 20);
+            button("Stop sharing", service::endShare, true);
         } else if (connected) {
-            text("The link can stay open while your phone is locked. Closing DeskMirror on your Mac ends the connection.", 16, DIM, false, 24);
+            text("Share your entire screen, including notifications. Locking your phone ends sharing and keeps the idle link.", 16, DIM, false, 20);
+            button(audio ? "Playback audio   ·   On" : "Playback audio   ·   Off", () -> {
+                if (audio) { audio = false; render(); }
+                else soundPermission.launch(Manifest.permission.RECORD_AUDIO);
+            }, false);
+            text("Optional audio uses Android’s recording permission for eligible media and games. The microphone stays off.", 14, DIM, false, 10);
+            button("Share screen", this::requestShare, true);
         } else if (!service.connecting()) {
             if (!service.paired()) {
                 text("Open DeskMirror on your Mac. Connect both devices to the same Wi-Fi.", 16, DIM, false, 20);
