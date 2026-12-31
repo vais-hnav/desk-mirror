@@ -4,7 +4,9 @@ import static org.junit.Assert.*;
 import static org.robolectric.Shadows.shadowOf;
 
 import android.Manifest;
+import android.app.Activity;
 import android.app.Application;
+import android.app.KeyguardManager;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
@@ -18,10 +20,11 @@ import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
+import org.robolectric.util.ReflectionHelpers;
 
 /** JVM models for Android lifecycle and permissions. These do not replace a phone run. */
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk = 35)
+@Config(sdk = {33, 35})
 public class CompanionTest {
     private static View find(View view, String title) {
         if (view instanceof TextView text && title.contentEquals(text.getText())) return view;
@@ -73,12 +76,65 @@ public class CompanionTest {
         assertFalse(service.sharing());
         assertNull(service.consentTarget());
         assertFalse(service.paired());
-        service.startShare(null, new Intent(), true, true);
+        service.startShare(null, new Intent(), new ShareChoices(true, true));
         assertFalse(service.sharing());
         service.stopConnection();
         assertFalse(service.running());
         assertFalse(service.connected());
         controller.destroy();
+    }
+
+    @Test public void returningPhonePromptsOnceAfterFocusAndUnlock() throws Exception {
+        Application app = RuntimeEnvironment.getApplication();
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS, Manifest.permission.RECORD_AUDIO);
+        var link = Robolectric.buildService(PhoneService.class).create();
+        var service = link.get();
+        var intent = new Intent(app, PhoneService.class);
+        shadowOf(app).setComponentNameAndServiceForBindServiceForIntent(
+                intent, intent.getComponent(), service.onBind(intent));
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            var activity = controller.get();
+            var root = activity.getWindow().getDecorView();
+            shadowOf(Looper.getMainLooper()).idle();
+            service.onStartCommand(shadowOf(app).getNextStartedService(), 0, 1);
+            controller.windowFocusChanged(false);
+            // Supply a completed local handshake, without any real socket or key.
+            var endpoint = new Endpoint(java.net.InetAddress.getByAddress(new byte[]{10, 0, 0, 1}),
+                    4321, new byte[32], new byte[16], null);
+            var saved = new PairStore.Peer(endpoint.pin(), new byte[32], new ShareChoices(true, true));
+            var socket = new PhoneLink(new Discovery.Candidate(endpoint, null), saved,
+                    app.getMainExecutor(), service);
+            ReflectionHelpers.setField(service, "saved", saved);
+            ReflectionHelpers.setField(service, "link", socket);
+            service.online(socket, null);
+            assertNotNull(find(root, "Playback audio   ·   On"));
+            assertNotNull(find(root, "Share screen · View only")); // Accessibility is unavailable.
+            assertNull(shadowOf(activity).peekNextStartedActivityForResult());
+            var keyguard = shadowOf(app.getSystemService(KeyguardManager.class));
+            keyguard.setKeyguardLocked(true);
+            controller.windowFocusChanged(true);
+            assertNull(shadowOf(activity).peekNextStartedActivityForResult());
+            controller.windowFocusChanged(false);
+            keyguard.setKeyguardLocked(false);
+            controller.windowFocusChanged(true);
+            var prompt = shadowOf(activity).getNextStartedActivityForResult();
+            assertNotNull(prompt);
+            assertFalse(service.sharing());
+            shadowOf(activity).receiveResult(prompt.intent, Activity.RESULT_CANCELED, null);
+            controller.windowFocusChanged(false).windowFocusChanged(true);
+            assertNull(shadowOf(activity).peekNextStartedActivityForResult());
+            assertFalse(service.sharing());
+            assertTrue(find(root, "Share screen · View only").performClick());
+            var manual = shadowOf(activity).getNextStartedActivityForResult();
+            assertNotNull(manual);
+            service.ended(socket, Wire.CLOSE);
+            shadowOf(activity).receiveResult(manual.intent, Activity.RESULT_OK, new Intent());
+            assertFalse(service.sharing());
+            assertFalse(service.running());
+            assertNotNull(find(root, "Open connection"));
+        } finally {
+            link.destroy();
+        }
     }
 
     @Test public void accessibilityIsSystemBoundAndProjectionServiceIsPrivate() throws Exception {

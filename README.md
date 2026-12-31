@@ -25,11 +25,15 @@ From a checkout on your Mac, install the Apple command line tools with Swift 6, 
 4. Choose **View only** or set up control as described below. Turn on **Playback audio** if wanted. Tap **Share screen** and approve **the entire screen** in Android’s dialog. Notifications and other sensitive content can be visible on the Mac.
 5. Switch to any app. Android keeps the connection visible in a notification with stop actions. Use **Stop** on the Mac to end just the share. Closing the Mac app ends the session. Open both apps again to reconnect without pairing again.
 
+### Next time
+
+Open DeskMirror on both devices in either order. The apps find each other and verify the saved pairing automatically. Leave the phone app in front and unlock the phone. Android’s sharing prompt opens once. Approve it to use the previous audio and control choices. To change them, cancel the prompt, adjust the switches and tap **Share screen**. A cancelled prompt, Wi-Fi recovery or unlocking after a stopped share won’t restart capture.
+
 ### Control your phone
 
 On the phone, choose **Set up Mac control**. Review the system permission carefully. This lets the companion perform gestures and interact with text fields. On Galaxy phones, look under **Accessibility → Installed apps → DeskMirror control**. Android may [restrict sensitive settings](https://support.google.com/android/answer/12623953) on a locally installed app. You can mirror in view-only mode without granting Accessibility.
 
-Return to DeskMirror and enable **Mac control** for this share. The Android service stays enabled until you switch it off in Settings. A fresh share starts with control off.
+Return to DeskMirror and enable **Mac control**. New pairings start with control and audio off. DeskMirror remembers the choices from an approved share for this pairing and checks that permissions are still available. The Android service stays enabled until you switch it off in Settings.
 
 | On the Mac | On the phone |
 | --- | --- |

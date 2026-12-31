@@ -26,9 +26,12 @@ public final class MainActivity extends ComponentActivity {
     private boolean permissionPending;
     private boolean bound;
     private boolean canAutoOpen = true;
+    private boolean resumed;
     private boolean audio;
     private boolean allowControl;
+    private PhoneLink configuredLink;
     private PhoneLink consentTarget;
+    private ShareChoices requested;
 
     private final ActivityResultLauncher<String> soundPermission =
             registerForActivityResult(new RequestPermission(), granted -> {
@@ -40,24 +43,37 @@ public final class MainActivity extends ComponentActivity {
     private final ActivityResultLauncher<Intent> projection =
             registerForActivityResult(new StartActivityForResult(), result -> {
                 PhoneLink target = consentTarget;
+                ShareChoices choices = requested;
                 consentTarget = null;
+                requested = null;
                 if (result.getResultCode() == RESULT_OK && result.getData() != null
-                        && service != null && target != null && service.consentTarget() == target) {
-                    service.startShare(target, result.getData(), audio, allowControl);
+                        && service != null && target != null && choices != null && service.consentTarget() == target) {
+                    service.startShare(target, result.getData(), choices);
                 } else toast("Your screen stays private.");
-                audio = false;
-                allowControl = false;
                 render();
             });
 
+    private void offerShare() {
+        if (service != null && consentTarget == null && !isFinishing() && !isDestroyed()
+                && service.takeSharePrompt(resumed && hasWindowFocus() && !permissionPending)) requestShare();
+    }
+
     private void requestShare() {
-        if (service == null || service.sharing()) return;
+        if (service == null || service.sharing() || consentTarget != null) return;
         consentTarget = service.consentTarget();
-        var manager = getSystemService(MediaProjectionManager.class);
-        Intent request = Build.VERSION.SDK_INT >= 34
-                ? manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
-                : manager.createScreenCaptureIntent();
-        projection.launch(request);
+        if (consentTarget == null) return;
+        requested = service.available(new ShareChoices(audio, allowControl));
+        try {
+            var manager = getSystemService(MediaProjectionManager.class);
+            Intent request = Build.VERSION.SDK_INT >= 34
+                    ? manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
+                    : manager.createScreenCaptureIntent();
+            projection.launch(request);
+        } catch (RuntimeException unavailable) {
+            consentTarget = null;
+            requested = null;
+            toast("Android couldn’t start a screen share. Try again when unlocked.");
+        }
     }
 
     private void chooseControl() {
@@ -129,8 +145,19 @@ public final class MainActivity extends ComponentActivity {
 
     @Override protected void onResume() {
         super.onResume();
+        resumed = true;
         if (canAutoOpen && !permissionPending) open();
         render();
+    }
+
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused) offerShare();
+    }
+
+    @Override protected void onPause() {
+        resumed = false;
+        super.onPause();
     }
 
     @Override protected void onNewIntent(Intent intent) {
@@ -140,7 +167,7 @@ public final class MainActivity extends ComponentActivity {
 
     @Override protected void onUserLeaveHint() {
         super.onUserLeaveHint();
-        canAutoOpen = true;
+        if (consentTarget == null && !permissionPending) canAutoOpen = true;
     }
 
     @Override protected void onDestroy() {
@@ -161,7 +188,11 @@ public final class MainActivity extends ComponentActivity {
     private void open() {
         canAutoOpen = false;
         openOnBind = service == null;
-        if (openOnBind || service.running() || isFinishing()) return;
+        if (openOnBind || isFinishing()) return;
+        if (service.running()) {
+            service.reopened();
+            return;
+        }
         String[] missing = missingPermissions();
         if (missing.length != 0) {
             if (!permissionPending) {
@@ -182,8 +213,15 @@ public final class MainActivity extends ComponentActivity {
             return;
         }
         boolean connected = service.connected();
-        if (!connected) { allowControl = false; audio = false; }
-        if (!ControlService.available()) allowControl = false;
+        if (configuredLink != service.consentTarget()) {
+            configuredLink = service.consentTarget();
+            ShareChoices choices = connected ? service.choices() : ShareChoices.VIEW_ONLY;
+            audio = choices.audio();
+            allowControl = choices.control();
+        }
+        ShareChoices enabled = service.available(new ShareChoices(audio, allowControl));
+        allowControl = enabled.control();
+        audio = enabled.audio();
         text(service.sharing() ? "Sharing your screen" : connected ? "Your Mac is ready" : service.code() != null ? "Match the codes"
                 : service.running() ? "Connect your Mac" : "Disconnected", 31, WHITE, true, 24);
         text(service.status(), 16, DIM, false, 10);
@@ -213,6 +251,7 @@ public final class MainActivity extends ComponentActivity {
                 else soundPermission.launch(Manifest.permission.RECORD_AUDIO);
             }, false);
             text("Optional audio uses Android’s recording permission for eligible media and games. The microphone stays off.", 14, DIM, false, 10);
+            text("DeskMirror remembers these choices for this Mac. Next time, approve Android’s prompt or cancel to change them.", 14, DIM, false, 14);
             button(allowControl ? "Share screen with control" : "Share screen · View only", this::requestShare, true);
         } else if (!service.connecting()) {
             if (!service.paired()) {
@@ -232,6 +271,7 @@ public final class MainActivity extends ComponentActivity {
                 .setTitle("Forget this Mac?").setMessage("This ends the connection. You’ll need to pair again.")
                 .setPositiveButton("Forget", (dialog, which) -> service.forget())
                 .setNegativeButton("Cancel", null).show(), false);
+        offerShare();
     }
 
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }

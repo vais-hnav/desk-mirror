@@ -8,10 +8,20 @@ final class SessionWindow {
     enum Decision { TRY, IGNORE, REOPEN }
     private byte[] macRun;
     private byte[] activePin;
+    private boolean promptPending;
 
-    void opened(byte[] pin, byte[] run) {
+    void opened(byte[] pin, byte[] run, boolean remembered) {
+        promptPending = remembered && !hasConnected();
         macRun = run.clone();
         activePin = pin.clone();
+    }
+
+    // At most one automatic prompt for a deliberate phone launch. Never
+    // prompt on Wi-Fi recovery, after cancellation or on a new pairing.
+    boolean takePrompt(boolean visible, boolean unlocked) {
+        if (!promptPending || !visible || !unlocked) return false;
+        promptPending = false;
+        return true;
     }
 
     Decision evaluate(Endpoint endpoint, byte[] savedPin) {

@@ -138,7 +138,7 @@ struct ConnectionView: View {
             }.controlSize(.large)
         case .connected:
             title("Phone connected")
-            Text("Unlock your phone and tap Share screen in DeskMirror. Your screen stays private until you approve.").lineSpacing(3)
+            Text("Approve sharing on your unlocked phone. If there’s no prompt, open DeskMirror and tap Share screen.").lineSpacing(3)
             if let notice { Text(notice).foregroundStyle(.orange) }
             Button("Disconnect") { host.disconnect() }.controlSize(.large)
         case .failed(let explanation):

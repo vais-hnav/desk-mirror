@@ -15,7 +15,32 @@ final class PairStore {
     private static final String ALIAS = "DeskMirror.v1";
     private final AtomicFile file;
 
-    record Peer(byte[] pin, byte[] token) {}
+    record Peer(byte[] pin, byte[] token, ShareChoices choices) {
+        Peer(byte[] pin, byte[] token) { this(pin, token, ShareChoices.VIEW_ONLY); }
+
+        Peer {
+            if (pin.length != 32 || token.length != 32 || choices == null)
+                throw new IllegalArgumentException("Invalid pairing record");
+        }
+
+        byte[] encode() {
+            byte[] data = Arrays.copyOf(pin, 65);
+            System.arraycopy(token, 0, data, 32, 32);
+            data[64] = choices.flags();
+            return data;
+        }
+
+        static Peer decode(byte[] data) throws IOException {
+            // A pre-preferences pairing can reconnect without a new QR scan.
+            if (data.length != 64 && data.length != 65) throw new IOException("Invalid pairing record");
+            try {
+                return new Peer(Arrays.copyOfRange(data, 0, 32), Arrays.copyOfRange(data, 32, 64),
+                        data.length == 64 ? ShareChoices.VIEW_ONLY : ShareChoices.fromFlags(data[64]));
+            } catch (IllegalArgumentException invalid) {
+                throw new IOException(invalid);
+            }
+        }
+    }
 
     PairStore(Context context) {
         file = new AtomicFile(new File(context.getNoBackupFilesDir(), "peer.v1"));
@@ -30,27 +55,31 @@ final class PairStore {
     Peer load() throws GeneralSecurityException, IOException {
         if (!file.getBaseFile().exists()) return null;
         byte[] sealed = file.readFully();
-        if (sealed.length != 92) throw new IOException("Invalid pairing record");
+        if (sealed.length != 92 && sealed.length != 93) throw new IOException("Invalid pairing record");
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
         Key key = keyStore().getKey(ALIAS, null);
         if (key == null) throw new KeyStoreException("Missing key");
         cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(128, sealed, 0, 12));
-        byte[] data = cipher.doFinal(sealed, 12, sealed.length - 12);
-        return new Peer(Arrays.copyOfRange(data, 0, 32), Arrays.copyOfRange(data, 32, 64));
+        return Peer.decode(cipher.doFinal(sealed, 12, sealed.length - 12));
     }
 
-    void save(Peer peer) throws GeneralSecurityException, IOException {
+    private Key encryptionKey() throws GeneralSecurityException, IOException {
+        // Preserve the key for the last complete record if an update is interrupted.
+        Key existing = keyStore().getKey(ALIAS, null);
+        if (existing != null) return existing;
         KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
         generator.init(new KeyGenParameterSpec.Builder(ALIAS,
                 KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build());
+        return generator.generateKey();
+    }
+
+    void save(Peer peer) throws GeneralSecurityException, IOException {
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-        cipher.init(Cipher.ENCRYPT_MODE, generator.generateKey());
+        cipher.init(Cipher.ENCRYPT_MODE, encryptionKey());
         if (cipher.getIV().length != 12) throw new GeneralSecurityException("Unexpected IV size");
-        byte[] plain = Arrays.copyOf(peer.pin(), 64);
-        System.arraycopy(peer.token(), 0, plain, 32, 32);
-        byte[] data = cipher.doFinal(plain);
+        byte[] data = cipher.doFinal(peer.encode());
         FileOutputStream stream = file.startWrite();
         try {
             stream.write(cipher.getIV());

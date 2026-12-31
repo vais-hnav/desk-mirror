@@ -1,7 +1,9 @@
 package io.github.vaishnav.deskmirror;
 
+import android.Manifest;
 import android.app.*;
 import android.content.*;
+import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
 import android.media.projection.*;
 import android.net.*;
@@ -109,6 +111,31 @@ public final class PhoneService extends Service implements Discovery.Listener, P
     boolean paired() { return saved != null || storeError; }
     List<Discovery.Candidate> candidates() { return List.copyOf(nearby.values()); }
 
+    ShareChoices available(ShareChoices requested) {
+        return requested.available(checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                == PackageManager.PERMISSION_GRANTED, ControlService.available());
+    }
+
+    ShareChoices choices() {
+        return available(saved == null ? ShareChoices.VIEW_ONLY : saved.choices());
+    }
+
+    boolean takeSharePrompt(boolean visible) {
+        return connected && !sharing() && window != null && window.takePrompt(visible, unlocked());
+    }
+
+    void reopened() {
+        if (!running || connected || !window.hasConnected()) return;
+        // The user explicitly returned to the phone during an outage. A new
+        // Mac launch is now allowed. Discard the old run's in-flight attempt.
+        if (link != null) link.close(Wire.CLOSE);
+        link = null;
+        main.removeCallbacks(retry);
+        retrySince = 0;
+        window = new SessionWindow();
+        search();
+    }
+
     private void update(String text) {
         status = text;
         if (running) getSystemService(NotificationManager.class).notify(NOTICE_ID, notification());
@@ -195,7 +222,7 @@ public final class PhoneService extends Service implements Discovery.Listener, P
                 return;
             }
         }
-        window.opened(link.endpoint.pin(), link.endpoint.run());
+        window.opened(link.endpoint.pin(), link.endpoint.run(), newPair == null);
         connected = true;
         code = null;
         retrySince = 0;
@@ -216,8 +243,10 @@ public final class PhoneService extends Service implements Discovery.Listener, P
         }
     }
 
-    void startShare(PhoneLink approved, Intent grant, boolean audio, boolean allowControl) {
-        if (!connected || share != null || approved == null || approved != link || !unlocked()) return;
+    void startShare(PhoneLink approved, Intent grant, ShareChoices requested) {
+        if (!connected || share != null || approved == null || approved != link || !unlocked()
+                || grant == null || saved == null) return;
+        ShareChoices enabled = available(requested);
         MediaProjection projection = null;
         try {
             startForeground(NOTICE_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
@@ -228,16 +257,22 @@ public final class PhoneService extends Service implements Discovery.Listener, P
             // A callback from an old share must not tear down a later share.
             Object token = new Object();
             shareToken = token;
-            boolean control = allowControl && ControlService.available();
-            share = new ScreenShare(this, projection, link, audio, control,
+            share = new ScreenShare(this, projection, link, enabled.audio(), enabled.control(),
                     reason -> main.post(() -> {
                         if (shareToken == token) clearShare(reason);
                     }));
             share.begin();
-            String mode = control ? "Mac control on" : "View only";
-            update(mode + (audio ? " · Sharing screen and eligible audio" : " · Sharing screen"));
+            String mode = enabled.control() ? "Mac control on" : "View only";
+            String message = mode + (enabled.audio() ? " · Sharing screen and eligible audio" : " · Sharing screen");
+            if (!enabled.equals(saved.choices())) {
+                var changed = new PairStore.Peer(saved.pin(), saved.token(), enabled);
+                try { store.save(changed); saved = changed; }
+                catch (Exception failure) { message += ". Couldn’t remember these choices."; }
+            }
+            update(message);
         } catch (RuntimeException failed) {
-            if (projection != null) projection.stop();
+            if (share != null) share.stop(3);
+            else if (projection != null) projection.stop();
             clearShare(3);
         }
     }

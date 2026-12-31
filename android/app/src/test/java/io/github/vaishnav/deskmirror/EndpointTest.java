@@ -27,7 +27,7 @@ public class EndpointTest {
         var reopened = Endpoint.fromQR(QR.replace("01".repeat(16), "02".repeat(16)));
         assertEquals(SessionWindow.Decision.IGNORE, window.evaluate(original, new byte[32]));
         assertEquals(SessionWindow.Decision.TRY, window.evaluate(original, original.pin()));
-        window.opened(original.pin(), original.run());
+        window.opened(original.pin(), original.run(), true);
         assertEquals(SessionWindow.Decision.TRY, window.evaluate(original, original.pin()));
         assertEquals(SessionWindow.Decision.REOPEN, window.evaluate(reopened, original.pin()));
         assertEquals(SessionWindow.Decision.TRY, new SessionWindow().evaluate(reopened, original.pin()));
