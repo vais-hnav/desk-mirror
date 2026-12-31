@@ -41,7 +41,8 @@ final class Wire {
         int n = body.length;
         ByteBuffer b = ByteBuffer.wrap(body);
         boolean valid = switch (kind) {
-            case QR, RESUME, PAIRED -> n == 32;
+            case QR, PAIRED -> n == 32;
+            case RESUME -> n == 48;
             case READY -> n == 16;
             case MATCH, CONFIRM, REFUSED, PING, PONG, FORGET, CLOSE, END, STOP -> n == 0;
             case START -> n == 13 && b.getInt(0) != 0 && dimension(b.getInt(4))

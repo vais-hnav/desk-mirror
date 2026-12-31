@@ -32,8 +32,10 @@ package struct Packet: Equatable, Sendable {
         let n = body.count
         let valid: Bool
         switch kind {
-        case .qr, .resume, .paired:
+        case .qr, .paired:
             valid = n == 32
+        case .resume:
+            valid = n == 48
         case .ready:
             valid = n == 16
         case .match, .confirm, .refused, .ping, .pong, .forget, .close, .end, .stop:

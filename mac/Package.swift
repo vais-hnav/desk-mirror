@@ -6,6 +6,7 @@ let package = Package(
     platforms: [.macOS(.v15)],
     targets: [
         .target(name: "MirrorCore"),
+        .executableTarget(name: "DeskMirror", dependencies: ["MirrorCore"]),
         .testTarget(name: "MirrorCoreTests", dependencies: ["MirrorCore"])
     ]
 )

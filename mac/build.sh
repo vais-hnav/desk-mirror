@@ -1,0 +1,13 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+swift build -c release --product DeskMirror "$@"
+bin="$(swift build -c release --show-bin-path "$@")"
+bundle="../dist/DeskMirror.app"
+mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources"
+install -m 755 "$bin/DeskMirror" "$bundle/Contents/MacOS/DeskMirror"
+install -m 644 Info.plist "$bundle/Contents/Info.plist"
+plutil -lint "$bundle/Contents/Info.plist"
+codesign --force --sign - "$bundle"
+codesign --verify --strict "$bundle"
+printf 'Built %s\n' "$bundle"
