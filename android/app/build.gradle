@@ -1,0 +1,26 @@
+plugins {
+    id 'com.android.application' version '9.5.3'
+}
+
+android {
+    namespace = 'io.github.vaishnav.deskmirror'
+    compileSdk = 37
+    defaultConfig {
+        applicationId 'io.github.vaishnav.deskmirror'
+        minSdk = 33
+        targetSdk = 37
+        versionCode = 1
+        versionName = '1.0'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    testOptions.unitTests.all {
+        systemProperty 'fixtures', rootProject.file('../fixtures').absolutePath
+    }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+}
