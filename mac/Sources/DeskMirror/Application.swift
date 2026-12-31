@@ -7,7 +7,7 @@ import SwiftUI
 final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let host = MirrorHost()
     private lazy var mirror = Mirror(host: host)
-    private var originalFrame: NSRect?
+    private lazy var handset = HandsetWindow(mirror: mirror)
     private var window: NSWindow?
     private var quitting = false
 
@@ -35,6 +35,8 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
         windowItem.submenu = windowMenu
         windowMenu.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         windowMenu.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        windowMenu.addItem(.separator())
+        HandsetWindow.addSizeCommands(to: windowMenu)
         NSApp.windowsMenu = windowMenu
         NSApp.mainMenu = menu
 
@@ -47,9 +49,8 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
         scene.contentMinSize = NSSize(width: 710, height: 474)
         scene.isReleasedWhenClosed = false
         scene.delegate = self
-        let view = NSHostingView(rootView: DeskView(host: host, mirror: mirror) { [weak self] info in
-            self?.fit(info)
-        })
+        let view = NSHostingView(rootView: DeskView(host: host, mirror: mirror))
+        mirror.displayChanged = { [weak self] info in self?.showDisplay(info) }
         view.sizingOptions = []
         scene.contentView = view
         scene.center()
@@ -59,32 +60,24 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
         Task { await host.start() }
     }
 
-    private func fit(_ info: DisplayInfo?) {
-        guard let window, let screen = window.screen, !quitting else { return }
-        let visible = screen.visibleFrame.insetBy(dx: 10, dy: 10)
-        guard let info else {
-            window.contentMinSize = NSSize(width: 710, height: 474)
-            if let originalFrame, !window.styleMask.contains(.fullScreen) {
-                window.setFrame(originalFrame, display: true, animate: true)
-            }
-            originalFrame = nil
-            return
+    private func showDisplay(_ info: DisplayInfo?) {
+        guard let window else { return }
+        if info != nil && !quitting {
+            handset.present(near: window.frame)
+            window.orderOut(nil)
+        } else {
+            handset.dismiss()
+            if !quitting { window.makeKeyAndOrderFront(nil) }
         }
-        if originalFrame == nil { originalFrame = window.frame }
-        window.contentMinSize = NSSize(width: 310, height: 280)
-        guard !window.styleMask.contains(.fullScreen) else { return }
-        let ratio = CGFloat(info.width) / CGFloat(info.height)
-        let controls = info.control ? 82.0 : 40.0
-        let contentHeight = min(visible.height - controls, min(visible.width, 1100) / ratio)
-        let width = max(310, contentHeight * ratio)
-        let height = max(280, contentHeight + controls)
-        let x = min(max(visible.minX, window.frame.midX - width / 2), visible.maxX - width)
-        let y = min(max(visible.minY, window.frame.midY - height / 2), visible.maxY - height)
-        window.setFrame(NSRect(x: x, y: y, width: width, height: height), display: true, animate: true)
+    }
+
+    func applicationDidChangeScreenParameters(_ notification: Notification) {
+        if mirror.info != nil { handset.refit() }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        window?.makeKeyAndOrderFront(nil)
+        if mirror.info != nil { handset.makeKeyAndOrderFront(nil) }
+        else { window?.makeKeyAndOrderFront(nil) }
         return true
     }
 

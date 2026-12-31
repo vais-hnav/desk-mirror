@@ -7,6 +7,7 @@ let package = Package(
     targets: [
         .target(name: "MirrorCore"),
         .executableTarget(name: "DeskMirror", dependencies: ["MirrorCore"]),
-        .testTarget(name: "MirrorCoreTests", dependencies: ["MirrorCore"])
+        .testTarget(name: "MirrorCoreTests", dependencies: ["MirrorCore"]),
+        .testTarget(name: "WindowTests", dependencies: ["DeskMirror", "MirrorCore"])
     ]
 )

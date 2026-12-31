@@ -10,8 +10,17 @@ public class DisplayShapeTest {
             var landscape = new DisplayShape(8, screen[1], screen[0], 1);
             assertEquals(new DisplayShape.Size(720, 1560), portrait.scaled(1600));
             assertEquals(new DisplayShape.Size(1560, 720), landscape.scaled(1600));
-            assertEquals(2, portrait.start(false, true).body()[12]);
+            assertEquals(2, portrait.start(false, true, false).body()[12]);
+            assertEquals(7, portrait.start(true, true, true).body()[12]);
+            assertEquals(4, landscape.start(false, false, true).body()[12]);
         }
+    }
+
+    @Test public void onlyUltraModelsRequestTheLifeSizeBody() {
+        for (String id : new String[] {"SM-S928B", "SM-S928U1", "SM-S928N", "SC-52E", "SCG26"})
+            assertTrue(DisplayShape.isUltra(id));
+        for (String id : new String[] {"SM-S921B", "SM-S938U", "SM-S918B", "unknown", ""})
+            assertFalse(DisplayShape.isUltra(id));
     }
 
     @Test public void alignedAndRotationSymmetric() {

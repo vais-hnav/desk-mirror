@@ -9,8 +9,13 @@ record DisplayShape(int generation, int width, int height, int rotation) {
             throw new IllegalArgumentException("Invalid display");
     }
 
-    Wire.Packet start(boolean control, boolean audio) {
-        byte flags = (byte) ((control ? 1 : 0) | (audio ? 2 : 0));
+    static boolean isUltra(String model) {
+        return model.startsWith("SM-S928") || model.equals("SC-52E") || model.equals("SCG26");
+    }
+
+    Wire.Packet start(boolean control, boolean audio, boolean ultra) {
+        // Only a presentation hint. Never transmit the device name or model string.
+        byte flags = (byte) ((control ? 1 : 0) | (audio ? 2 : 0) | (ultra ? 4 : 0));
         return new Wire.Packet(Wire.START, ByteBuffer.allocate(13).putInt(generation)
                 .putInt(width).putInt(height).put(flags).array());
     }

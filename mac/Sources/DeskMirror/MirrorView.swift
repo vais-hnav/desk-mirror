@@ -5,63 +5,80 @@ import SwiftUI
 struct DeskView: View {
     @ObservedObject var host: MirrorHost
     @ObservedObject var mirror: Mirror
-    let resize: (DisplayInfo?) -> Void
 
     var body: some View {
-        Group {
-            if let info = mirror.info, let layer = mirror.layer {
-                VStack(spacing: 0) {
-                    HStack(spacing: 11) {
-                        Spacer(minLength: 80)
-                        Circle().fill(.mint).frame(width: 7, height: 7)
-                        Text(info.control ? "Control" : "View only").fontWeight(.medium)
-                        Spacer()
-                        if info.audio {
-                            Button { mirror.toggleSound() } label: {
-                                Image(systemName: mirror.muted ? "speaker.slash" : "speaker.wave.2")
-                            }.help(mirror.muted ? "Unmute playback" : "Mute playback")
-                        }
-                        Button("Stop") { mirror.stop() }.help("Stop screen sharing")
-                    }.padding(.horizontal, 12).frame(height: 40)
-                    ScreenSurface(display: layer, info: info, mirror: mirror)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(.black)
-                        .accessibilityLabel("Shared Android display")
-                    if info.control {
-                        HStack(spacing: 30) {
-                            navigation("Back", "chevron.left", .back, info)
-                            navigation("Home", "circle", .home, info)
-                            navigation("Recents", "square.on.square", .recents, info)
-                        }.frame(height: 42)
-                    }
-                    if let notice = mirror.notice {
-                        Text(notice).font(.caption).foregroundStyle(.secondary)
-                            .padding(8).multilineTextAlignment(.center)
-                    }
-                }
-                .background(Color(nsColor: .windowBackgroundColor)).ignoresSafeArea()
-            } else {
-                ConnectionView(host: host, notice: mirror.notice)
-            }
-        }
-        .onChange(of: mirror.info) { _, value in resize(value) }
-    }
-
-    private func navigation(_ title: String, _ symbol: String, _ key: PhoneKey, _ info: DisplayInfo) -> some View {
-        Button { mirror.input(.key(key), generation: info.generation) } label: {
-            Image(systemName: symbol).frame(width: 40, height: 28).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain).font(.system(size: 16)).help(title).accessibilityLabel(title)
+        ConnectionView(host: host, notice: mirror.notice)
     }
 }
 
-struct ScreenSurface: NSViewRepresentable {
-    let display: AVSampleBufferDisplayLayer
-    let info: DisplayInfo
-    let mirror: Mirror
-    func makeNSView(context: Context) -> ScreenView { ScreenView() }
-    func updateNSView(_ view: ScreenView, context: Context) {
-        view.show(display, info: info, mirror: mirror)
+/// A borderless body keeps Mac window decorations outside the phone's physical size.
+final class HandsetView: NSView {
+    let screen = ScreenView()
+    private var ultra = false
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        addSubview(screen)
+        screen.setAccessibilityLabel("Shared Android display")
+        toolTip = "Drag the frame to move. Option-drag anywhere on the display."
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    func apply(_ layout: HandsetLayout, ultra: Bool) {
+        self.ultra = ultra
+        let size = layout.picture.size
+        screen.frame = NSRect(x: (bounds.width - size.width) / 2, y: (bounds.height - size.height) / 2,
+                              width: size.width, height: size.height)
+        needsDisplay = true
+    }
+
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        for region in [NSRect(x: 0, y: 0, width: bounds.width, height: screen.frame.minY),
+                       NSRect(x: 0, y: screen.frame.maxY, width: bounds.width, height: screen.frame.minY),
+                       NSRect(x: 0, y: 0, width: screen.frame.minX, height: bounds.height),
+                       NSRect(x: screen.frame.maxX, y: 0, width: screen.frame.minX, height: bounds.height)] {
+            addCursorRect(region, cursor: .openHand)
+        }
+    }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func mouseDown(with event: NSEvent) { window?.performDrag(with: event) }
+
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.clear.setFill()
+        dirtyRect.fill(using: .copy)
+        let short = min(bounds.width, bounds.height)
+        let bevel = ultra ? max(2, short * 0.011) : 2
+        let radius = ultra ? short * 0.027 : 8
+        func rim(_ inset: CGFloat) -> NSBezierPath {
+            let r = max(1, radius - inset)
+            return NSBezierPath(roundedRect: bounds.insetBy(dx: inset, dy: inset), xRadius: r, yRadius: r)
+        }
+        let edge = rim(0.5)
+        let graphite = NSColor(srgbRed: 0.28, green: 0.27, blue: 0.26, alpha: 1)
+        let titanium = NSColor(srgbRed: 0.75, green: 0.73, blue: 0.69, alpha: 1)
+        let silver = NSColor(srgbRed: 0.92, green: 0.91, blue: 0.88, alpha: 1)
+        if ultra {
+            NSGradient(colors: [graphite, titanium, silver, titanium, graphite, titanium, silver])?
+                .draw(in: edge, angle: 18)
+        } else {
+            NSColor.darkGray.setFill()
+            edge.fill()
+        }
+        graphite.setStroke()
+        edge.stroke()
+        NSColor.white.withAlphaComponent(0.5).setStroke()
+        rim(1.3).stroke()
+        NSColor(white: 0.035, alpha: 1).setFill()
+        rim(bevel).fill()
+        NSColor.black.setStroke()
+        rim(bevel).stroke()
+        NSColor.black.setFill()
+        screen.frame.fill()
+        NSColor.white.withAlphaComponent(0.08).setStroke()
+        NSBezierPath(rect: screen.frame.insetBy(dx: -0.5, dy: -0.5)).stroke()
     }
 }
 
@@ -74,6 +91,17 @@ final class ScreenView: NSView {
     private var scrollAmount: CGFloat = 0
 
     override var acceptsFirstResponder: Bool { info?.control == true }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    func clear() {
+        scrollTask?.cancel()
+        scrollTask = nil
+        scrollAmount = 0
+        down = nil
+        info = nil
+        display?.removeFromSuperlayer()
+        display = nil
+    }
 
     private var map: PictureMap? {
         guard let info, info.control, let mirror, mirror.info == info else { return nil }
@@ -103,6 +131,11 @@ final class ScreenView: NSView {
     }
 
     override func mouseDown(with event: NSEvent) {
+        if event.modifierFlags.contains(.option) || info?.control == false {
+            down = nil
+            window?.performDrag(with: event)
+            return
+        }
         let point = convert(event.locationInWindow, from: nil)
         guard let info, map?.position(point) != nil else { down = nil; return }
         window?.makeFirstResponder(self)

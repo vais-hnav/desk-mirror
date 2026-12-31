@@ -7,7 +7,7 @@ The phone opens one TLS connection to the Mac. All frames have a four-byte unsig
 | 1, 2, 3 | First message from phone | 32-byte one-use QR secret, empty code comparison request, or 32-byte remembered credential followed by 16-byte expected Mac launch ID |
 | 4, 5, 6 | Confirm, paired, ready | Empty phone confirmation, 32-byte credential from Mac, or 16-byte Mac launch identifier |
 | 7–11 | Refused, ping, pong, forget, close | Empty |
-| 16 | Start or replace display | 32-bit nonzero generation, 32-bit display width and height in 1…8192, one byte of flags (1 controls, 2 playback audio) |
+| 16 | Start or replace display | 32-bit nonzero generation, 32-bit display width and height in 1…8192, one byte of flags (1 controls, 2 playback audio, 4 S24 Ultra body) |
 | 17 | Video | One nonempty H.264 Annex B access unit or codec configuration |
 | 18 | Playback sound | 1–2048 stereo frames at 48 kHz, interleaved little-endian signed 16-bit PCM |
 | 19, 20 | Phone ended sharing, Mac requests stop | Empty |

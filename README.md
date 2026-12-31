@@ -29,6 +29,12 @@ From a checkout on your Mac, install the Apple command line tools with Swift 6, 
 
 Open DeskMirror on both devices in either order. The apps find each other and verify the saved pairing automatically. Leave the phone app in front and unlock the phone. Android’s sharing prompt opens once. Approve it to use the previous audio and control choices. To change them, cancel the prompt, adjust the switches and tap **Share screen**. A cancelled prompt, Wi-Fi recovery or unlocking after a stopped share won’t restart capture.
 
+### Move and size the phone
+
+The phone floats above other windows during a share. Drag the six dots, the edge of the phone, or hold **Option** while dragging anywhere on its display. In view-only mode you can also drag the picture directly. The pin toggles Always on Top. The red stop button ends sharing, while the × closes the app.
+
+The Galaxy S24 Ultra frame uses [Samsung’s 79 × 162.3 mm body and 172.5 mm display diagonal](https://www.samsung.com/ca/business/smartphones/galaxy-s/galaxy-s24-ultra-titanium-blue-512gb-sm-s928wlbexac/). The video is unobstructed, with no added camera cutout. Physical accuracy depends on the dimensions macOS reports. A small display may require scaling down. Compare the body with your real phone without a case and use the ruler menu for a 1% adjustment if needed. **⌘0** restores calibrated size, **⌘−** and **⌘=** zoom. Other Android devices use a neutral frame matched to the screen’s shape.
+
 ### Control your phone
 
 On the phone, choose **Set up Mac control**. Review the system permission carefully. This lets the companion perform gestures and interact with text fields. On Galaxy phones, look under **Accessibility → Installed apps → DeskMirror control**. Android may [restrict sensitive settings](https://support.google.com/android/answer/12623953) on a locally installed app. You can mirror in view-only mode without granting Accessibility.

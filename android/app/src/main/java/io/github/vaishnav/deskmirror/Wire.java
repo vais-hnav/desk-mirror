@@ -46,7 +46,7 @@ final class Wire {
             case READY -> n == 16;
             case MATCH, CONFIRM, REFUSED, PING, PONG, FORGET, CLOSE, END, STOP -> n == 0;
             case START -> n == 13 && b.getInt(0) != 0 && dimension(b.getInt(4))
-                    && dimension(b.getInt(8)) && (body[12] & 0xfc) == 0;
+                    && dimension(b.getInt(8)) && (body[12] & 0xf8) == 0;
             case VIDEO -> n > 0 && n < LIMIT;
             case AUDIO -> n >= 4 && n <= 8192 && n % 4 == 0;
             case NOTICE -> n == 1 && body[0] >= 1 && body[0] <= 4;

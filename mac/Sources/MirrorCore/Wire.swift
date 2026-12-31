@@ -42,7 +42,7 @@ package struct Packet: Equatable, Sendable {
             valid = n == 0
         case .start:
             valid = n == 13 && body.u32(0) > 0 && (1...8192).contains(body.u32(4))
-                && (1...8192).contains(body.u32(8)) && body.byte(12) <= 3
+                && (1...8192).contains(body.u32(8)) && body.byte(12) <= 7
         case .video:
             valid = (1..<Self.limit).contains(n)
         case .audio:

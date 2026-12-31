@@ -112,7 +112,7 @@ final class ScreenShare implements DisplayManager.DisplayListener {
             mirror.setSurface(video.surface());
         }
         configured = shape;
-        send(shape.start(withControl, withAudio));
+        send(shape.start(withControl, withAudio, DisplayShape.isUltra(Build.MODEL)));
     }
 
     private VideoCapture encoder(DisplayShape shape, int limit) throws IOException {

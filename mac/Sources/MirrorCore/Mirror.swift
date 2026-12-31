@@ -8,6 +8,7 @@ package struct DisplayInfo: Equatable {
     package let height: Int
     package let control: Bool
     package let audio: Bool
+    package let isUltra: Bool
 
     init(_ body: Data) {
         generation = body.u32(0)
@@ -15,12 +16,16 @@ package struct DisplayInfo: Equatable {
         height = Int(body.u32(8))
         control = body.byte(12) & 1 != 0
         audio = body.byte(12) & 2 != 0
+        isUltra = body.byte(12) & 4 != 0
     }
 }
 
 @MainActor
 package final class Mirror: ObservableObject {
-    @Published package private(set) var info: DisplayInfo?
+    package var displayChanged: ((DisplayInfo?) -> Void)?
+    @Published package private(set) var info: DisplayInfo? {
+        didSet { if info != nil || oldValue != nil { displayChanged?(info) } }
+    }
     @Published package private(set) var muted = false
     @Published package private(set) var encodedSize = CGSize.zero
     @Published package private(set) var notice: String?
@@ -56,7 +61,7 @@ package final class Mirror: ObservableObject {
         host?.send(packet)
     }
 
-    private func reset() {
+    private func reset(replacing: Bool = false) {
         timer?.cancel()
         timer = nil
         layer?.sampleBufferRenderer.flush(removingDisplayedImage: true)
@@ -66,7 +71,7 @@ package final class Mirror: ObservableObject {
         parser = H264()
         receivedFrame = false
         encodedSize = .zero
-        info = nil
+        if !replacing { info = nil }
     }
 
     func receive(_ packet: Packet) {
@@ -74,7 +79,7 @@ package final class Mirror: ObservableObject {
         case .start:
             guard !stopping else { return }
             if info == nil { muted = false; notice = nil }
-            reset()
+            reset(replacing: true)
             let display = AVSampleBufferDisplayLayer()
             display.videoGravity = .resizeAspect
             layer = display
