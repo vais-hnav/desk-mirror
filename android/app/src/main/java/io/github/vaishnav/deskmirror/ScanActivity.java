@@ -8,10 +8,7 @@ import android.widget.*;
 import androidx.activity.ComponentActivity;
 import androidx.camera.core.*;
 import androidx.camera.view.*;
-import com.google.zxing.*;
-import com.google.zxing.common.HybridBinarizer;
-import com.google.zxing.qrcode.QRCodeReader;
-import java.nio.ByteBuffer;
+import com.google.zxing.ReaderException;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -52,18 +49,8 @@ public final class ScanActivity extends ComponentActivity {
         try {
             if (done.get()) return;
             var plane = image.getPlanes()[0];
-            ByteBuffer source = plane.getBuffer();
-            int width = image.getWidth(), height = image.getHeight();
-            if (plane.getPixelStride() != 1 || width <= 0 || height <= 0 || (long) width * height > 12000000) return;
-            byte[] pixels = new byte[width * height];
-            int base = source.position();
-            for (int y = 0; y < height; y++) {
-                source.position(base + y * plane.getRowStride());
-                source.get(pixels, y * width, width);
-            }
-            var luma = new PlanarYUVLuminanceSource(pixels, width, height, 0, 0, width, height, false);
-            var code = new QRCodeReader().decode(new BinaryBitmap(new HybridBinarizer(luma))).getText();
-            Endpoint.fromQR(code);
+            String code = InvitationScanner.decode(plane.getBuffer(), image.getWidth(), image.getHeight(),
+                    plane.getRowStride(), plane.getPixelStride());
             if (done.compareAndSet(false, true)) runOnUiThread(() -> {
                 setResult(RESULT_OK, new Intent().putExtra("invitation", code));
                 finish();

@@ -1,28 +1,7 @@
-import CoreImage.CIFilterBuiltins
 import MirrorCore
 import SwiftUI
 
 private let mint = Color(red: 0.39, green: 0.89, blue: 0.8)
-
-private struct Invitation: View {
-    let code: String
-    private var image: CGImage? {
-        let filter = CIFilter.qrCodeGenerator()
-        filter.message = Data(code.utf8)
-        filter.correctionLevel = "M"
-        guard let output = filter.outputImage else { return nil }
-        return CIContext().createCGImage(output, from: output.extent)
-    }
-
-    var body: some View {
-        if let image {
-            Image(decorative: image, scale: 1)
-                .interpolation(.none).resizable().aspectRatio(contentMode: .fit)
-                .padding(18).background(.white, in: RoundedRectangle(cornerRadius: 19))
-                .accessibilityLabel("One-time pairing QR code")
-        }
-    }
-}
 
 struct ConnectionView: View {
     @ObservedObject var host: MirrorHost
