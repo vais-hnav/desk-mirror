@@ -27,6 +27,7 @@ public final class MainActivity extends ComponentActivity {
     private boolean bound;
     private boolean canAutoOpen = true;
     private boolean audio;
+    private boolean allowControl;
     private PhoneLink consentTarget;
 
     private final ActivityResultLauncher<String> soundPermission =
@@ -42,9 +43,10 @@ public final class MainActivity extends ComponentActivity {
                 consentTarget = null;
                 if (result.getResultCode() == RESULT_OK && result.getData() != null
                         && service != null && target != null && service.consentTarget() == target) {
-                    service.startShare(target, result.getData(), audio);
+                    service.startShare(target, result.getData(), audio, allowControl);
                 } else toast("Your screen stays private.");
                 audio = false;
+                allowControl = false;
                 render();
             });
 
@@ -56,6 +58,20 @@ public final class MainActivity extends ComponentActivity {
                 ? manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
                 : manager.createScreenCaptureIntent();
         projection.launch(request);
+    }
+
+    private void chooseControl() {
+        if (ControlService.available()) {
+            allowControl = !allowControl;
+            render();
+            return;
+        }
+        new AlertDialog.Builder(this).setTitle("Allow control from this Mac?")
+                .setMessage("DeskMirror uses Android Accessibility to tap, swipe, navigate and type. "
+                        + "Only enable it for a Mac you trust. This Android permission stays on until you turn it off.\n\n"
+                        + "In Accessibility, open Installed apps and choose DeskMirror control. Return here and turn on Mac control for this share. You can always share in View only mode.")
+                .setPositiveButton("Accessibility settings", (d, w) -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)))
+                .setNegativeButton("Cancel", null).show();
     }
 
     private final ActivityResultLauncher<String[]> permissions =
@@ -166,6 +182,8 @@ public final class MainActivity extends ComponentActivity {
             return;
         }
         boolean connected = service.connected();
+        if (!connected) { allowControl = false; audio = false; }
+        if (!ControlService.available()) allowControl = false;
         text(service.sharing() ? "Sharing your screen" : connected ? "Your Mac is ready" : service.code() != null ? "Match the codes"
                 : service.running() ? "Connect your Mac" : "Disconnected", 31, WHITE, true, 24);
         text(service.status(), 16, DIM, false, 10);
@@ -188,12 +206,14 @@ public final class MainActivity extends ComponentActivity {
             button("Stop sharing", service::endShare, true);
         } else if (connected) {
             text("Share your entire screen, including notifications. Locking your phone ends sharing and keeps the idle link.", 16, DIM, false, 20);
+            button(!ControlService.available() ? "Set up Mac control" : allowControl
+                    ? "Mac control   ·   On" : "Mac control   ·   Off", this::chooseControl, false);
             button(audio ? "Playback audio   ·   On" : "Playback audio   ·   Off", () -> {
                 if (audio) { audio = false; render(); }
                 else soundPermission.launch(Manifest.permission.RECORD_AUDIO);
             }, false);
             text("Optional audio uses Android’s recording permission for eligible media and games. The microphone stays off.", 14, DIM, false, 10);
-            button("Share screen", this::requestShare, true);
+            button(allowControl ? "Share screen with control" : "Share screen · View only", this::requestShare, true);
         } else if (!service.connecting()) {
             if (!service.paired()) {
                 text("Open DeskMirror on your Mac. Connect both devices to the same Wi-Fi.", 16, DIM, false, 20);

@@ -22,6 +22,7 @@ public final class PhoneService extends Service implements Discovery.Listener, P
     private Discovery discovery;
     private PhoneLink link;
     private ScreenShare share;
+    private long nextNotice;
     private final BroadcastReceiver screenOff = new BroadcastReceiver() {
         @Override public void onReceive(Context app, Intent event) {
             endShare();
@@ -204,10 +205,18 @@ public final class PhoneService extends Service implements Discovery.Listener, P
 
     @Override public void command(PhoneLink source, Wire.Packet packet) {
         if (source != link || !connected) return;
-        if (packet.kind() == Wire.STOP) endShare();
+        if (packet.kind() == Wire.STOP) { endShare(); return; }
+        if (share == null) return;
+        if (!unlocked()) { endShare(); return; }
+        DisplayShape target = share.controlTarget();
+        var command = RemoteInput.authorize(packet, target, ControlService.available(), unlocked());
+        if (!ControlService.apply(command) && SystemClock.elapsedRealtime() >= nextNotice) {
+            nextNotice = SystemClock.elapsedRealtime() + 1500;
+            link.send(new Wire.Packet(Wire.NOTICE, new byte[] {2}));
+        }
     }
 
-    void startShare(PhoneLink approved, Intent grant, boolean audio) {
+    void startShare(PhoneLink approved, Intent grant, boolean audio, boolean allowControl) {
         if (!connected || share != null || approved == null || approved != link || !unlocked()) return;
         MediaProjection projection = null;
         try {
@@ -219,12 +228,14 @@ public final class PhoneService extends Service implements Discovery.Listener, P
             // A callback from an old share must not tear down a later share.
             Object token = new Object();
             shareToken = token;
-            share = new ScreenShare(this, projection, link, audio, false,
+            boolean control = allowControl && ControlService.available();
+            share = new ScreenShare(this, projection, link, audio, control,
                     reason -> main.post(() -> {
                         if (shareToken == token) clearShare(reason);
                     }));
             share.begin();
-            update(audio ? "Sharing screen and eligible audio." : "Sharing your screen.");
+            String mode = control ? "Mac control on" : "View only";
+            update(mode + (audio ? " · Sharing screen and eligible audio" : " · Sharing screen"));
         } catch (RuntimeException failed) {
             if (projection != null) projection.stop();
             clearShare(3);

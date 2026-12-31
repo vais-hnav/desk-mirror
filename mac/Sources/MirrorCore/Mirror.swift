@@ -22,6 +22,7 @@ package struct DisplayInfo: Equatable {
 package final class Mirror: ObservableObject {
     @Published package private(set) var info: DisplayInfo?
     @Published package private(set) var muted = false
+    @Published package private(set) var encodedSize = CGSize.zero
     @Published package private(set) var notice: String?
     package private(set) var layer: AVSampleBufferDisplayLayer?
     private var parser = H264()
@@ -49,6 +50,12 @@ package final class Mirror: ObservableObject {
         if muted { sound?.close(); sound = nil }
     }
 
+    package func input(_ action: InputAction, generation: UInt32) {
+        guard let info, !stopping, layer?.isReadyForDisplay == true, host?.state == .connected,
+              let packet = action.packet(for: info, generation: generation) else { return }
+        host?.send(packet)
+    }
+
     private func reset() {
         timer?.cancel()
         timer = nil
@@ -58,6 +65,7 @@ package final class Mirror: ObservableObject {
         sound = nil
         parser = H264()
         receivedFrame = false
+        encodedSize = .zero
         info = nil
     }
 
@@ -93,6 +101,8 @@ package final class Mirror: ObservableObject {
                 let size = CMVideoFormatDescriptionGetDimensions(format)
                 let ratio = Double(size.width) / Double(size.height) * Double(info.height) / Double(info.width)
                 guard abs(ratio - 1) < 0.035 else { throw VideoFailure.dimensions }
+                let dimensions = CGSize(width: Int(size.width), height: Int(size.height))
+                if encodedSize != dimensions { encodedSize = dimensions }
                 renderer.enqueue(frame)
                 receivedFrame = true
             } catch {

@@ -164,6 +164,7 @@ private func twoColors() throws -> Data {
               "format size", display.bounds, "error", renderer.error?.localizedDescription ?? "none")
     }
     let buffer = try #require(pixel, "No decoded picture")
+    #expect(display.isReadyForDisplay)
     #expect(CVPixelBufferGetWidth(buffer) == 320)
     #expect(CVPixelBufferGetHeight(buffer) == 240)
     let image = CIImage(cvPixelBuffer: buffer)

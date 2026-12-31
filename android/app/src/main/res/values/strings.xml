@@ -1,3 +1,6 @@
 <resources>
+    <string name="control_name">DeskMirror control</string>
+    <string name="control_summary">Send taps and typing from your paired Mac during an approved screen share.</string>
+    <string name="control_description">Allows your Mac to tap, swipe, navigate and type on this phone. DeskMirror only sends these actions while you are sharing your screen with control turned on. Stop sharing to end remote input. You can turn this service off here at any time.</string>
     <string name="scanner_prompt">Point your camera at the QR code in DeskMirror on your Mac. Use Back to cancel.</string>
 </resources>

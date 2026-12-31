@@ -84,7 +84,12 @@ final class ScreenShare implements DisplayManager.DisplayListener {
         return displayContext.getSystemService(WindowManager.class).getMaximumWindowMetrics().getBounds();
     }
 
-    DisplayShape current() { return current; }
+    DisplayShape controlTarget() {
+        var target = current;
+        if (closed || !withControl || target == null || screen.getRotation() != target.rotation()) return null;
+        Rect size = bounds();
+        return size.width() == target.width() && size.height() == target.height() ? target : null;
+    }
 
     private synchronized void send(Wire.Packet packet) {
         if (!closed) link.send(packet);

@@ -74,9 +74,10 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.contentMinSize = NSSize(width: 310, height: 280)
         guard !window.styleMask.contains(.fullScreen) else { return }
         let ratio = CGFloat(info.width) / CGFloat(info.height)
-        let contentHeight = min(visible.height - 40, min(visible.width, 1100) / ratio)
+        let controls = info.control ? 82.0 : 40.0
+        let contentHeight = min(visible.height - controls, min(visible.width, 1100) / ratio)
         let width = max(310, contentHeight * ratio)
-        let height = max(280, contentHeight + 40)
+        let height = max(280, contentHeight + controls)
         let x = min(max(visible.minX, window.frame.midX - width / 2), visible.maxX - width)
         let y = min(max(visible.minY, window.frame.midY - height / 2), visible.maxY - height)
         window.setFrame(NSRect(x: x, y: y, width: width, height: height), display: true, animate: true)
