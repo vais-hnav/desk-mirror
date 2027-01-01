@@ -97,9 +97,19 @@ final class Discovery implements NsdManager.DiscoveryListener {
         return bytes == null ? "" : new String(bytes, StandardCharsets.US_ASCII);
     }
 
+    void resolved(String name, NsdServiceInfo info) {
+        if (closed) return;
+        // A service update replaces the whole record, including the network
+        // used by PhoneLink.bindSocket. Don't keep an older address on failure.
+        Candidate candidate = candidate(info);
+        if (candidate == null) listener.lost(name);
+        else listener.found(name, candidate);
+    }
+
     @SuppressWarnings("deprecation")
-    private void resolved(String name, NsdServiceInfo info) {
-        if (closed || !"1".equals(value(info, "v"))) return;
+    private static Candidate candidate(NsdServiceInfo info) {
+        Network network = info.getNetwork();
+        if (network == null || !"1".equals(value(info, "v"))) return null;
         List<InetAddress> addresses = Build.VERSION.SDK_INT >= 34
                 ? info.getHostAddresses() : Collections.singletonList(info.getHost());
         for (InetAddress ip : addresses) {
@@ -107,12 +117,12 @@ final class Discovery implements NsdManager.DiscoveryListener {
             try {
                 Endpoint result = new Endpoint(ip, info.getPort(), Endpoint.unhex(value(info, "pin"), 32),
                         Endpoint.unhex(value(info, "run"), 16), null);
-                listener.found(name, new Candidate(result, info.getNetwork()));
-                return;
+                return new Candidate(result, network);
             } catch (IllegalArgumentException ignored) {
                 // A malformed or non-local service never becomes selectable.
             }
         }
+        return null;
     }
 
     @Override public void onServiceLost(NsdServiceInfo info) {

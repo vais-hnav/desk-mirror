@@ -17,6 +17,12 @@ For a negative control, changing the expected first x-coordinate in a disposable
 
 The narrower tests cover malformed and fragmented frames, a wrong certificate, reusing a pairing invitation, a stale launch ID, valid reconnect, and Forget. Android JVM tests model the activity and service on each Android version from 13 through 17 (API 33–37). They simulate a completed connection to check that the capture prompt waits for focus and unlock, cancellation stays cancelled and a late grant after Mac closure does nothing.
 
+## Local discovery
+
+On a trusted network, run `DESKMIRROR_BONJOUR=1 ./mac/test.sh --filter macAdvertisesOnlyWhileOpen`. This optional test advertises the app's normal Bonjour service with a disposable identity and a random credential hash. It cannot issue new pairings. A separate Network framework browser checks the version, certificate fingerprint and launch ID, then verifies that the service disappears on shutdown. This exercises the Mac’s local Bonjour stack. It cannot prove that multicast passes between devices on a particular router.
+
+The Android tests exercise Android service records with a Wi-Fi network handle, a missing handle, mixed local and nonlocal addresses, and an incomplete update. If the socket can no longer bind to the network or the record loses its launch ID, the Mac must disappear from the selectable list.
+
 ## Physical acceptance checks
 
 These are device checks to perform separately. No emulator or debugging is required.
