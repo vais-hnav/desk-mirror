@@ -3,19 +3,39 @@ import Combine
 import MirrorCore
 import SwiftUI
 
+/// Floating and tiled views use the same physical size and local calibration.
+@MainActor
+struct DisplayMetrics {
+    let points: CGSize
+    let millimeters: CGSize
+    let key: String
+    let correction: CGFloat
+
+    init(_ monitor: NSScreen?, defaults: UserDefaults) {
+        let number = monitor?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
+        let mm = number.map { CGDisplayScreenSize($0.uint32Value) } ?? .zero
+        points = monitor?.frame.size ?? .zero
+        millimeters = mm
+        key = "HandsetScale.\(Int(mm.width.rounded())).\(Int(mm.height.rounded()))"
+        let saved = defaults.double(forKey: key)
+        correction = (0.5...2).contains(saved) ? saved : 1
+    }
+}
+
 @MainActor
 final class HandsetWindow: NSWindow, NSWindowDelegate {
     let face = HandsetView(frame: .zero)
     let tools = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
                         backing: .buffered, defer: false)
     private let mirror: Mirror
+    var useSplitWindow: (() -> Void)?
     private let defaults: UserDefaults
     private var noticeWatch: AnyCancellable?
     private var resizing = false
     private var shown = false
     private(set) var zoom: CGFloat = 1
     private(set) var layout: HandsetLayout?
-    private var calibrationKey = ""
+    private var metrics: DisplayMetrics?
     private let centerKey = "HandsetCenter"
 
     override var canBecomeKey: Bool { true }
@@ -40,6 +60,7 @@ final class HandsetWindow: NSWindow, NSWindowDelegate {
         tools.becomesKeyOnlyIfNeeded = true
         tools.isExcludedFromWindowsMenu = true
         contentView = face
+        face.toolTip = "Drag the frame to move. Option-drag anywhere on the display."
         delegate = self
         setPinned(true)
         noticeWatch = mirror.$notice.dropFirst().sink { [weak self] _ in
@@ -61,6 +82,7 @@ final class HandsetWindow: NSWindow, NSWindowDelegate {
 
     func present(near origin: CGRect) {
         guard let info = mirror.info, let layer = mirror.layer else { return }
+        let opening = !shown
         let last = defaults.string(forKey: centerKey).map(NSPointFromString)
         let anchor = shown ? frame.center : last ?? origin.center
         let monitor = NSScreen.screens.first { $0.frame.contains(anchor) }
@@ -72,9 +94,11 @@ final class HandsetWindow: NSWindow, NSWindowDelegate {
         shown = true
         refreshTools()
         if tools.parent == nil { addChildWindow(tools, ordered: .above) }
-        makeKeyAndOrderFront(nil)
+        if opening {
+            makeKeyAndOrderFront(nil)
+            tools.orderFront(nil)
+        }
         if info.control { makeFirstResponder(face.screen) }
-        tools.orderFront(nil)
         alignTools()
     }
 
@@ -94,22 +118,15 @@ final class HandsetWindow: NSWindow, NSWindowDelegate {
         defaults.set(NSStringFromPoint(frame.center), forKey: centerKey)
     }
 
-    private var correction: CGFloat {
-        let saved = defaults.double(forKey: calibrationKey)
-        return (0.5...2).contains(saved) ? saved : 1
-    }
-
     private func resize(on monitor: NSScreen, around center: CGPoint) {
         guard !resizing, let info = mirror.info else { return }
         resizing = true
         defer { resizing = false }
-        let number = monitor.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
-        let mm = number.map { CGDisplayScreenSize($0.uint32Value) } ?? .zero
-        // Store only a local display-size adjustment. No hardware identifiers are sent.
-        calibrationKey = "HandsetScale.\(Int(mm.width.rounded())).\(Int(mm.height.rounded()))"
+        let metrics = DisplayMetrics(monitor, defaults: defaults)
+        self.metrics = metrics
         let region = monitor.visibleFrame.insetBy(dx: 8, dy: 8)
-        let size = HandsetLayout(info: info, points: monitor.frame.size, millimeters: mm,
-                                 visible: region.size, zoom: zoom, calibration: correction)
+        let size = HandsetLayout(info: info, points: metrics.points, millimeters: metrics.millimeters,
+                                 visible: region.size, zoom: zoom, calibration: metrics.correction)
         layout = size
         // AppKit otherwise rounds both edges out, adding up to two points.
         let target = size.frame(center: center, in: region)
@@ -170,6 +187,7 @@ final class HandsetWindow: NSWindow, NSWindowDelegate {
             setPinned(level != .floating)
             refreshTools()
         case .size: showSizeMenu()
+        case .split: useSplitWindow?()
         case .close: close()
         case .notice:
             guard let notice = mirror.notice else { return }
@@ -195,14 +213,14 @@ final class HandsetWindow: NSWindow, NSWindowDelegate {
     }
 
     func adjustCalibration(by percent: Int) {
-        guard mirror.info?.isUltra == true else { return }
-        let next = percent == 0 ? 1 : min(2, max(0.5, correction + CGFloat(percent) / 100))
-        defaults.set(next, forKey: calibrationKey)
+        guard mirror.info?.isUltra == true, let metrics else { return }
+        let next = percent == 0 ? 1 : min(2, max(0.5, metrics.correction + CGFloat(percent) / 100))
+        defaults.set(next, forKey: metrics.key)
         originalSize()
     }
 
     private func showSizeMenu() {
-        guard let layout, let info = mirror.info else { return }
+        guard let layout, let metrics, let info = mirror.info else { return }
         let menu = NSMenu()
         let percent = Int((layout.actualScale * 100).rounded())
         let title = info.isUltra ? "Galaxy S24 Ultra" : "Android"
@@ -212,7 +230,7 @@ final class HandsetWindow: NSWindow, NSWindowDelegate {
         if info.isUltra {
             menu.addItem(.separator())
             let label = layout.estimated ? "Estimated size" : "Display calibration"
-            menu.addItem(withTitle: "\(label)  ·  \(Int((correction * 100).rounded()))%", action: nil, keyEquivalent: "")
+            menu.addItem(withTitle: "\(label)  ·  \(Int((metrics.correction * 100).rounded()))%", action: nil, keyEquivalent: "")
             for (name, value) in [("Widen by 1%", 1), ("Narrow by 1%", -1), ("Reset calibration", 0)] {
                 let item = menu.addItem(withTitle: name, action: #selector(calibrate(_:)), keyEquivalent: "")
                 item.target = self

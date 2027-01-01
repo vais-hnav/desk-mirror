@@ -2,7 +2,7 @@ import MirrorCore
 import SwiftUI
 
 enum PhoneTool {
-    case pin, size, close, notice
+    case pin, split, size, close, notice
 }
 
 /// This narrow panel is a separate child window. The desktop above and below
@@ -21,6 +21,7 @@ struct PhoneTools: View {
                 perform(.pin)
             }
             button("ruler", "Size and calibration") { perform(.size) }
+            button("rectangle.split.2x1", "Open Split View window") { perform(.split) }
             line
             if info.control {
                 navigation("chevron.left", "Back", .back)

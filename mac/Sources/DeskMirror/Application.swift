@@ -4,11 +4,10 @@ import SwiftUI
 
 @main
 @MainActor
-final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
+final class Application: NSObject, NSApplicationDelegate {
     private let host = MirrorHost()
     private lazy var mirror = Mirror(host: host)
-    private lazy var handset = HandsetWindow(mirror: mirror)
-    private var window: NSWindow?
+    private lazy var windows = MirrorWindows(host: host, mirror: mirror)
     private var quitting = false
 
     static func main() {
@@ -36,56 +35,39 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
         windowMenu.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         windowMenu.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         windowMenu.addItem(.separator())
+        let switcher = windowMenu.addItem(withTitle: "Switch Floating / Split View",
+                                          action: #selector(MirrorWindows.toggleMode(_:)), keyEquivalent: "s")
+        switcher.keyEquivalentModifierMask = [.command, .shift]
+        switcher.target = windows
         HandsetWindow.addSizeCommands(to: windowMenu)
+        windowMenu.addItem(.separator())
+        let fullscreen = windowMenu.addItem(withTitle: "Enter Full Screen",
+                                            action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
+        fullscreen.keyEquivalentModifierMask = [.command, .control]
         NSApp.windowsMenu = windowMenu
         NSApp.mainMenu = menu
 
-        let scene = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 760, height: 494),
-                             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
-                             backing: .buffered, defer: false)
-        scene.title = "DeskMirror"
-        scene.titleVisibility = .hidden
-        scene.titlebarAppearsTransparent = true
-        scene.contentMinSize = NSSize(width: 710, height: 474)
-        scene.isReleasedWhenClosed = false
-        scene.delegate = self
-        let view = NSHostingView(rootView: DeskView(host: host, mirror: mirror))
-        mirror.displayChanged = { [weak self] info in self?.showDisplay(info) }
-        view.sizingOptions = []
-        scene.contentView = view
-        scene.center()
-        scene.makeKeyAndOrderFront(nil)
-        window = scene
+        windows.open()
         NSApp.activate(ignoringOtherApps: true)
         Task { await host.start() }
     }
 
-    private func showDisplay(_ info: DisplayInfo?) {
-        guard let window else { return }
-        if info != nil && !quitting {
-            handset.present(near: window.frame)
-            window.orderOut(nil)
-        } else {
-            handset.dismiss()
-            if !quitting { window.makeKeyAndOrderFront(nil) }
+    func applicationDidChangeScreenParameters(_ notification: Notification) {
+        if mirror.info != nil {
+            windows.handset.refit()
+            windows.embedded.needsLayout = true
         }
     }
 
-    func applicationDidChangeScreenParameters(_ notification: Notification) {
-        if mirror.info != nil { handset.refit() }
-    }
-
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if mirror.info != nil { handset.makeKeyAndOrderFront(nil) }
-        else { window?.makeKeyAndOrderFront(nil) }
+        windows.open()
         return true
     }
-
-    func windowWillClose(_ notification: Notification) { NSApp.terminate(nil) }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         if quitting { return .terminateLater }
         quitting = true
+        windows.shutDown()
         let connected = host.state == .connected
         host.shutdown()
         guard connected else { return .terminateNow }

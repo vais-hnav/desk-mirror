@@ -17,6 +17,12 @@ For a negative control, changing the expected first x-coordinate in a disposable
 
 The narrower tests cover malformed and fragmented frames, a wrong certificate, reusing a pairing invitation, a stale launch ID, valid reconnect, and Forget. Android JVM tests model the activity and service on each Android version from 13 through 17 (API 33–37). They simulate a completed connection to check that the capture prompt waits for focus and unlock, cancellation stays cancelled and a late grant after Mac closure does nothing.
 
+## Floating and split windows
+
+The video test runs twice, starting with the floating phone and then a 320-point-wide window. It switches modes and back while the Java peer holds the next frame. Both views must show the same decoded red and blue pixels, keep the same renderer, and send the same input bytes after the switch.
+
+`nativeSplitWindowDoesNotReplaceTheShare` checks the green button, macOS tiling support, 320-point, 425-point and half-screen layouts, zoom, rotation and ending a share. It simulates the window notifications without rearranging your desktop. This leaves the actual macOS Space transition and interaction with a second app for a manual check.
+
 ## Local discovery
 
 On a trusted network, run `DESKMIRROR_BONJOUR=1 ./mac/test.sh --filter macAdvertisesOnlyWhileOpen`. This optional test advertises the app's normal Bonjour service with a disposable identity and a random credential hash. It cannot issue new pairings. A separate Network framework browser checks the version, certificate fingerprint and launch ID, then verifies that the service disappears on shutdown. This exercises the Mac’s local Bonjour stack. It cannot prove that multicast passes between devices on a particular router.
@@ -32,6 +38,7 @@ These are device checks to perform separately. No emulator or debugging is requi
 3. Try playback with audio you own in a capture-eligible player. Check mute and unmute on the Mac. Some players block recording.
 4. Lock the phone. The picture and remote input must stop. Unlocking alone must not restart the share. Try a short Wi-Fi interruption. A reconnect must leave capture stopped.
 5. Close the Mac app and confirm that the phone’s ongoing connection ends. Open both again. Confirm the pairing is reused, the saved options are shown and Android still requests sharing approval. Cancel, switch to view-only, approve again and verify that the Mac no longer controls the phone.
-6. If testing revocation, use Forget on a disposable pairing. Pair again with the in-app QR reader and check that control and audio start off.
+6. During a share, drag the floating phone beside a browser. Use **⇧⌘S** and the green button to tile DeskMirror with the browser. Move the divider, scroll the phone, type into the browser and rotate the phone. The browser should keep focus during rotation. Return to floating mode and check that the share continues. In Split View, stop sharing and confirm the connection screen stays in the same pane.
+7. If testing revocation, use Forget on a disposable pairing. Pair again with the in-app QR reader and check that control and audio start off.
 
 A passing local run does not measure Wi-Fi discovery on your router, camera focus, the Galaxy encoder, actual Accessibility actions, playback eligibility, battery behavior or end-to-end latency.

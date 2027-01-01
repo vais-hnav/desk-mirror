@@ -35,6 +35,14 @@ The phone floats above other windows during a share. Drag the six dots, the edge
 
 The Galaxy S24 Ultra frame uses [Samsung’s 79 × 162.3 mm body and 172.5 mm display diagonal](https://www.samsung.com/ca/business/smartphones/galaxy-s/galaxy-s24-ultra-titanium-blue-512gb-sm-s928wlbexac/). The video is unobstructed, with no added camera cutout. Physical accuracy depends on the dimensions macOS reports. A small display may require scaling down. Compare the body with your real phone without a case and use the ruler menu for a 1% adjustment if needed. **⌘0** restores calibrated size, **⌘−** and **⌘=** zoom. Other Android devices use a neutral frame matched to the screen’s shape.
 
+### Use Split View with Chrome or another Mac app
+
+1. Select **Split View** on the connection screen. During a share, click the split rectangle beside the phone or press **⇧⌘S**. The live picture moves into a resizable Mac window.
+2. Hover over the green window button, choose **Full Screen → Left of Screen** or **Right of Screen**, then click Chrome or another available window. See [Apple’s Split View instructions](https://support.apple.com/en-mo/guide/mac-help/mchl4fbe2921/mac). To keep the desktop visible, use **Move & Resize** instead.
+3. Drag the divider to adjust the space. The phone keeps its proportions and scales down to fit. The toolbar stays inside DeskMirror, clear of the picture. The size shortcuts work here too.
+
+Click the overlapping rectangles or press **⇧⌘S** to return to the floating phone. Changing the window leaves the share running. **Stop** ends the picture and keeps the connection screen in the pane. Closing the window ends the session.
+
 ### Control your phone
 
 On the phone, choose **Set up Mac control**. Review the system permission carefully. This lets the companion perform gestures and interact with text fields. On Galaxy phones, look under **Accessibility → Installed apps → DeskMirror control**. Android may [restrict sensitive settings](https://support.google.com/android/answer/12623953) on a locally installed app. You can mirror in view-only mode without granting Accessibility.

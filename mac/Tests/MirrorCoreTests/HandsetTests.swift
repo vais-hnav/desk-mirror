@@ -29,6 +29,21 @@ private func device(_ width: UInt32, _ height: UInt32, _ flags: UInt8 = 4) -> Di
     }
 }
 
+@Test func tiledHandsetUsesTheSameCalibrationAndFitsWithoutASecondToolbar() {
+    let screen = CGSize(width: 2000, height: 1600), mm = CGSize(width: 400, height: 320)
+    for info in [device(1440, 3120), device(3120, 1440)] {
+        let floating = HandsetLayout(info: info, points: screen, millimeters: mm, visible: screen, calibration: 1.1)
+        let tiled = HandsetLayout(info: info, points: screen, millimeters: mm, visible: screen,
+                                  calibration: 1.1, sideTools: false)
+        #expect(floating.body == tiled.body)
+        #expect(floating.picture == tiled.picture)
+        let small = HandsetLayout(info: info, points: screen, millimeters: mm,
+                                  visible: CGSize(width: 300, height: 1200), sideTools: false)
+        #expect(abs(small.body.width - 300) < 0.001)
+        #expect(abs(small.picture.width / small.picture.height - CGFloat(info.width) / CGFloat(info.height)) < 0.0001)
+    }
+}
+
 @Test func handsetAndToolsStayVisibleWithoutCoveringThePicture() {
     for zoom in [0.4, 1, 1.5, 3.0] {
         for size in [CGSize(width: 640, height: 480), CGSize(width: 1920, height: 1050)] {

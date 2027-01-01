@@ -2,12 +2,17 @@ import AVFoundation
 import MirrorCore
 import SwiftUI
 
+@MainActor final class WindowMode: ObservableObject {
+    @Published var windowed = false
+}
+
 struct DeskView: View {
     @ObservedObject var host: MirrorHost
     @ObservedObject var mirror: Mirror
+    @ObservedObject var mode: WindowMode
 
     var body: some View {
-        ConnectionView(host: host, notice: mirror.notice)
+        ConnectionView(host: host, notice: mirror.notice, windowed: $mode.windowed)
     }
 }
 
@@ -20,7 +25,6 @@ final class HandsetView: NSView {
         super.init(frame: frame)
         addSubview(screen)
         screen.setAccessibilityLabel("Shared Android display")
-        toolTip = "Drag the frame to move. Option-drag anywhere on the display."
     }
 
     required init?(coder: NSCoder) { nil }
@@ -35,6 +39,7 @@ final class HandsetView: NSView {
 
     override func resetCursorRects() {
         super.resetCursorRects()
+        guard window is HandsetWindow else { return }
         for region in [NSRect(x: 0, y: 0, width: bounds.width, height: screen.frame.minY),
                        NSRect(x: 0, y: screen.frame.maxY, width: bounds.width, height: screen.frame.minY),
                        NSRect(x: 0, y: 0, width: screen.frame.minX, height: bounds.height),
@@ -44,7 +49,9 @@ final class HandsetView: NSView {
     }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func mouseDown(with event: NSEvent) { window?.performDrag(with: event) }
+    override func mouseDown(with event: NSEvent) {
+        if window is HandsetWindow { window?.performDrag(with: event) }
+    }
 
     override func draw(_ dirtyRect: NSRect) {
         NSColor.clear.setFill()
@@ -133,7 +140,7 @@ final class ScreenView: NSView {
     override func mouseDown(with event: NSEvent) {
         if event.modifierFlags.contains(.option) || info?.control == false {
             down = nil
-            window?.performDrag(with: event)
+            if window is HandsetWindow { window?.performDrag(with: event) }
             return
         }
         let point = convert(event.locationInWindow, from: nil)

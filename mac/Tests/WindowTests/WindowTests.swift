@@ -13,6 +13,81 @@ private let desktop = ProcessInfo.processInfo.environment["DESKMIRROR_MEDIA"] ==
     mirror.receive(Packet(.start, data))
 }
 
+@MainActor @Test(.enabled(if: desktop)) func nativeSplitWindowDoesNotReplaceTheShare() throws {
+    _ = NSApplication.shared
+    let display = try #require(NSScreen.main)
+    let id = "DeskMirror.TileTests." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: id))
+    defer { defaults.removePersistentDomain(forName: id) }
+    let host = MirrorHost(), mirror = Mirror(host: host)
+    let windows = MirrorWindows(host: host, mirror: mirror, defaults: defaults)
+    let standard = windows.standard, handset = windows.handset, embedded = windows.embedded
+    for window in [standard, handset, handset.tools] {
+        window.alphaValue = 0
+        window.ignoresMouseEvents = true
+    }
+    defer { windows.shutDown(); standard.orderOut(nil) }
+    windows.open()
+    #expect(standard.styleMask.contains([.titled, .resizable]))
+    #expect(standard.collectionBehavior.contains([.fullScreenPrimary, .fullScreenAllowsTiling]))
+    #expect(standard.minFullScreenContentSize.width <= 320)
+    #expect(standard.standardWindowButton(.zoomButton)?.isEnabled == true)
+    start(mirror, width: 1440, height: 3120, generation: 1)
+    #expect(windows.active === handset)
+    let initial = try #require(mirror.layer)
+    handset.performTool(.split)
+    #expect(windows.active === standard && standard.isVisible)
+    #expect(!handset.isVisible && handset.tools.parent == nil)
+    #expect(mirror.layer === initial && embedded.face.screen.layer === initial.superlayer)
+    let center = NotificationCenter.default
+    center.post(name: NSWindow.willEnterFullScreenNotification, object: standard)
+    let tile = NSRect(x: display.frame.minX, y: display.frame.minY,
+                      width: display.frame.width / 2, height: display.frame.height)
+    standard.setFrame(tile, display: false)
+    center.post(name: NSWindow.didEnterFullScreenNotification, object: standard)
+    for width in [CGFloat(320), 425, tile.width] {
+        standard.setContentSize(NSSize(width: width, height: 670))
+        embedded.layoutSubtreeIfNeeded()
+        #expect(embedded.face.frame.width > 0 && embedded.face.frame.height > 0)
+        #expect(embedded.bounds.contains(embedded.face.frame))
+        #expect(!embedded.headerFrame.intersects(embedded.face.frame))
+        #expect(!embedded.navigationFrame.intersects(embedded.face.frame))
+        #expect(embedded.navigationFrame.height > 30 && embedded.headerFrame.height > 30)
+        #expect(embedded.face.screen.frame.height > embedded.face.screen.frame.width)
+        #expect(mirror.layer === initial)
+    }
+    let frame = standard.frame
+    let beforeZoom = embedded.face.frame.height
+    #expect(embedded.face.screen.tryToPerform(#selector(HandsetWindow.smaller(_:)), with: nil))
+    embedded.layoutSubtreeIfNeeded()
+    #expect(embedded.face.frame.height < beforeZoom)
+    #expect(embedded.face.screen.tryToPerform(#selector(HandsetWindow.originalSize(_:)), with: nil))
+    embedded.layoutSubtreeIfNeeded()
+    #expect(abs(embedded.face.frame.height - beforeZoom) < 0.01)
+    #expect(standard.frame == frame)
+    // Rotation is an update to an existing pane. It must not order a hidden
+    // window back in front of the app the user is currently working in.
+    standard.orderOut(nil)
+    start(mirror, width: 3120, height: 1440, generation: 2)
+    #expect(!standard.isVisible)
+    windows.open()
+    embedded.layoutSubtreeIfNeeded()
+    #expect(standard.frame == frame)
+    #expect(embedded.face.screen.frame.height < embedded.face.screen.frame.width)
+    #expect(embedded.face.screen.layer === mirror.layer?.superlayer)
+    let rotated = try #require(mirror.layer)
+    center.post(name: NSWindow.didExitFullScreenNotification, object: standard)
+    embedded.floatPhone?()
+    #expect(windows.active === handset)
+    #expect(mirror.layer === rotated && handset.face.screen.layer === rotated.superlayer)
+    #expect(!standard.isVisible)
+    windows.toggleMode(nil)
+    mirror.receive(Packet(.end))
+    #expect(windows.active === standard && standard.isVisible && !handset.isVisible)
+    #expect(standard.frame == frame && standard.contentView !== embedded)
+    #expect(rotated.superlayer == nil)
+}
+
 @MainActor private func move(_ phone: HandsetWindow, by delta: CGPoint) throws {
     // Exercise AppKit's mouse path directly, without posting any system events.
     let handle = MoveHandle(frame: .init(x: 0, y: 0, width: 30, height: 23))
@@ -75,7 +150,10 @@ private let desktop = ProcessInfo.processInfo.environment["DESKMIRROR_MEDIA"] ==
     phone.adjustCalibration(by: -1)
     #expect(phone.frame.height <= portrait.height)
     phone.adjustCalibration(by: 0)
+    phone.orderOut(nil)
     start(mirror, width: 3120, height: 1440, generation: 2)
+    #expect(!phone.isVisible)
+    phone.orderFront(nil)
     #expect(phone.frame.width > phone.frame.height)
     #expect(!phone.tools.frame.intersects(phone.frame))
     #expect(presentations == 2 && dismissals == 0)

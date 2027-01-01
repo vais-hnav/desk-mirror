@@ -17,11 +17,15 @@ private let environment = ProcessInfo.processInfo.environment
 }
 
 @MainActor private func checkPicture(_ mirror: Mirror, generation: UInt32) async throws {
+    // The renderer can report readiness and make a pixel buffer available
+    // at different instants. Keep the buffer from the first successful read.
+    var captured: CVPixelBuffer?
     try await waitFor("display \(generation)") {
-        mirror.info?.generation == generation && mirror.layer?.isReadyForDisplay == true
-            && mirror.layer?.sampleBufferRenderer.displayedPixelBuffer() != nil
+        guard mirror.info?.generation == generation, let layer = mirror.layer else { return false }
+        if captured == nil { captured = layer.sampleBufferRenderer.displayedPixelBuffer() }
+        return layer.isReadyForDisplay && captured != nil
     }
-    let buffer = try #require(mirror.layer?.sampleBufferRenderer.displayedPixelBuffer())
+    let buffer = try #require(captured)
     let image = CIImage(cvPixelBuffer: buffer)
     let context = CIContext(options: [.useSoftwareRenderer: true])
     let landscape = generation == 103
@@ -36,27 +40,42 @@ private let environment = ProcessInfo.processInfo.environment
     }
 }
 
-@MainActor @Test(.enabled(if: environment["DESKMIRROR_MEDIA"] == "1" && environment["DESKMIRROR_PROBE"] != nil))
-func screenToSocketRoundTrip() async throws {
+@MainActor @Test(.enabled(if: environment["DESKMIRROR_MEDIA"] == "1" && environment["DESKMIRROR_PROBE"] != nil),
+                 .serialized, arguments: [false, true])
+func screenToSocketRoundTrip(tiled: Bool) async throws {
     _ = NSApplication.shared
-    let desktop = try #require(NSScreen.main)
+    _ = try #require(NSScreen.main)
     let id = "DeskMirror.StreamTests." + UUID().uuidString
     let store = try #require(UserDefaults(suiteName: id))
     defer { store.removePersistentDomain(forName: id) }
     let host = MirrorHost(), mirror = Mirror(host: host)
-    let phone = HandsetWindow(mirror: mirror, defaults: store)
-    phone.alphaValue = 0
-    phone.tools.alphaValue = 0
-    phone.ignoresMouseEvents = true
-    phone.tools.ignoresMouseEvents = true
-    var seen = [UInt32]()
-    mirror.displayChanged = { display in
-        if let display {
-            seen.append(display.generation)
-            phone.present(near: desktop.visibleFrame)
-        } else { phone.dismiss() }
+    let windows = MirrorWindows(host: host, mirror: mirror, defaults: store)
+    let phone = windows.handset
+    for window in [windows.standard, phone, phone.tools] {
+        window.alphaValue = 0
+        window.ignoresMouseEvents = true
     }
-    defer { host.shutdown(); phone.dismiss() }
+    if tiled {
+        windows.toggleMode(nil)
+        windows.standard.setContentSize(NSSize(width: 320, height: 670))
+    }
+    // Keep an opaque surface entirely outside the desktop. With a fully
+    // transparent window macOS can discard its displayed pixel buffer.
+    let left = NSScreen.screens.map(\.frame.minX).min() ?? 0
+    windows.standard.setFrameOrigin(NSPoint(x: left - 2_000, y: 0))
+    try #require(!NSScreen.screens.contains { $0.frame.intersects(windows.standard.frame) })
+    windows.standard.alphaValue = 1
+    windows.open()
+    var seen = [UInt32]()
+    let present = mirror.displayChanged
+    mirror.displayChanged = { display in
+        if let display { seen.append(display.generation) }
+        present?(display)
+        // Tests drive AppKit without NSApplication.run(). Commit the new
+        // view hierarchy before the next packet can enqueue a still frame.
+        CATransaction.flush()
+    }
+    defer { host.shutdown(); windows.shutDown(); windows.standard.orderOut(nil) }
 
     let portrait = try twoColors(width: 720, height: 1560)
     let landscape = try twoColors(width: 1560, height: 720)
@@ -76,13 +95,13 @@ func screenToSocketRoundTrip() async throws {
     }
     try input.fileHandleForWriting.close()
 
-    let view = phone.face.screen
+    let view = tiled ? windows.embedded.face.screen : phone.face.screen
     func event(_ type: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat, _ timestamp: Double) throws -> NSEvent {
         // Independent expected coordinates use fractions of the actual NSView.
         let point = CGPoint(x: x * view.bounds.width, y: (1 - y) * view.bounds.height)
         let location = view.convert(point, to: nil)
         return try #require(NSEvent.mouseEvent(with: type, location: location, modifierFlags: [],
-                            timestamp: timestamp, windowNumber: phone.windowNumber, context: nil,
+                            timestamp: timestamp, windowNumber: windows.active.windowNumber, context: nil,
                             eventNumber: 1, clickCount: 1, pressure: 1))
     }
 
@@ -92,6 +111,18 @@ func screenToSocketRoundTrip() async throws {
     mirror.stop()
     mirror.input(.key(.home), generation: 101)
     try await checkPicture(mirror, generation: 102)
+    let live = try #require(mirror.layer)
+    // Switch presentations with no fresh frame from the peer. Keep the
+    // existing picture and decoder throughout, including a return trip.
+    for switching in [true, false] {
+        windows.toggleMode(nil)
+        CATransaction.flush()
+        let visible = tiled != switching ? windows.embedded.face.screen : phone.face.screen
+        #expect(visible.window === windows.active && live.superlayer === visible.layer)
+        #expect(live === mirror.layer)
+        try await checkPicture(mirror, generation: 102)
+    }
+    #expect(view.window === windows.active)
     view.mouseDown(with: try event(.leftMouseDown, 0.25, 0.25, 1))
     view.mouseUp(with: try event(.leftMouseUp, 0.25, 0.25, 1.125))
     view.rightMouseUp(with: try event(.rightMouseUp, 0.5, 0.5, 1.5))
@@ -100,6 +131,7 @@ func screenToSocketRoundTrip() async throws {
     view.mouseDown(with: try event(.leftMouseDown, 0.25, 0.25, 2))
     mirror.input(.key(.home), generation: 102)
     try await checkPicture(mirror, generation: 103)
+    #expect(view.window === windows.active)
     view.mouseUp(with: try event(.leftMouseUp, 0.75, 0.75, 2.25))
     mirror.input(.text("stale"), generation: 102)
     view.mouseDown(with: try event(.leftMouseDown, 0.75, 0.25, 3))

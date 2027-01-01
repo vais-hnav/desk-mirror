@@ -7,54 +7,81 @@ struct ConnectionView: View {
     @ObservedObject var host: MirrorHost
     let notice: String?
 
+    var windowed: Binding<Bool> = .constant(false)
+
     var body: some View {
-        HStack(spacing: 0) {
-            VStack(spacing: 18) {
-                HStack(spacing: 8) {
-                    Image(systemName: "display.and.arrow.down").foregroundStyle(mint)
-                    Text("DeskMirror").fontWeight(.semibold)
-                }.font(.system(size: 17))
-                Spacer(minLength: 0)
-                centerpiece
-                Spacer(minLength: 0)
-                Text(host.name)
-                    .font(.system(size: 14, weight: .medium, design: .monospaced))
-                    .foregroundStyle(.white.opacity(0.86))
-            }
-            .padding(.horizontal, 34).padding(.top, 52).padding(.bottom, 32)
-            .frame(width: 304).frame(maxHeight: .infinity)
-            .foregroundStyle(.white)
-            .background {
-                LinearGradient(colors: [Color(red: 0.07, green: 0.2, blue: 0.25),
-                                        Color(red: 0.05, green: 0.08, blue: 0.14)],
-                               startPoint: .topLeading, endPoint: .bottomTrailing)
-            }
-            VStack(alignment: .leading, spacing: 20) {
-                Spacer(minLength: 0)
-                details
-                if let warning = host.warning {
-                    Label(warning, systemImage: "exclamationmark.triangle")
-                        .font(.callout).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+        GeometryReader { area in
+            if area.size.width >= 700 && area.size.height >= 470 {
+                HStack(spacing: 0) {
+                    badge(compact: false).frame(width: 304)
+                    instructions(compact: false)
                 }
-                Spacer(minLength: 0)
-                Divider()
-                HStack {
-                    Label("Local Wi-Fi", systemImage: "wifi")
-                    Spacer()
-                    if host.paired {
-                        Button("Forget phone…") { confirmForget() }
-                            .buttonStyle(.link)
-                    } else {
-                        Text("Android 13 or later")
-                    }
-                }.font(.callout).foregroundStyle(.secondary)
+            } else {
+                ScrollView {
+                    VStack(spacing: 0) {
+                        badge(compact: true)
+                        instructions(compact: true)
+                    }.frame(minHeight: area.size.height)
+                }
             }
-            .frame(maxWidth: 420, maxHeight: .infinity, alignment: .leading)
-            .padding(.horizontal, 36).padding(.vertical, 30)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(Color(nsColor: .windowBackgroundColor))
         .ignoresSafeArea()
+    }
+
+    private func badge(compact: Bool) -> some View {
+        VStack(spacing: compact ? 13 : 18) {
+            HStack(spacing: 8) {
+                Image(systemName: "display.and.arrow.down").foregroundStyle(mint)
+                Text("DeskMirror").fontWeight(.semibold)
+            }.font(.system(size: 17))
+            if !compact { Spacer(minLength: 0) }
+            centerpiece
+            if !compact { Spacer(minLength: 0) }
+            Text(host.name)
+                .font(.system(size: 14, weight: .medium, design: .monospaced))
+                .foregroundStyle(.white.opacity(0.86))
+        }
+        .padding(.horizontal, 22).padding(.top, compact ? 38 : 52).padding(.bottom, compact ? 18 : 32)
+        .frame(maxWidth: .infinity, maxHeight: compact ? nil : .infinity)
+        .foregroundStyle(.white)
+        .background {
+            LinearGradient(colors: [Color(red: 0.07, green: 0.2, blue: 0.25),
+                                    Color(red: 0.05, green: 0.08, blue: 0.14)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+        }
+    }
+
+    private func instructions(compact: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 17) {
+            Spacer(minLength: 0)
+            details
+            if let warning = host.warning {
+                Label(warning, systemImage: "exclamationmark.triangle")
+                    .font(.callout).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+            Picker("Phone window", selection: windowed) {
+                Label("Floating", systemImage: "rectangle.on.rectangle").tag(false)
+                Label("Split View", systemImage: "rectangle.split.2x1").tag(true)
+            }
+            .labelsHidden().pickerStyle(.segmented).controlSize(.large)
+            .help("Choose Split View, then use the green window button to tile alongside another app.")
+            Divider()
+            HStack {
+                Label("Local Wi-Fi", systemImage: "wifi")
+                Spacer()
+                if host.paired {
+                    Button("Forget phone…") { confirmForget() }
+                        .buttonStyle(.link)
+                } else {
+                    Text("Android 13 or later")
+                }
+            }.font(.callout).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: 420, maxHeight: .infinity, alignment: .leading)
+        .padding(.horizontal, compact ? 22 : 36).padding(.vertical, compact ? 14 : 26)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func confirmForget() {
@@ -108,7 +135,7 @@ struct ConnectionView: View {
             step("2", "Approve screen sharing", "Unlock your phone to start sharing. Closing this window ends the connection.")
         case .comparing:
             title("Match the codes")
-            Text("Make sure the code on the left matches your phone. Confirm on both devices to pair.")
+            Text("Make sure the code on this Mac matches your phone. Confirm on both devices to pair.")
                 .lineSpacing(3)
             HStack {
                 Button("Decline") { host.decline() }

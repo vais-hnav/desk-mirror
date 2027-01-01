@@ -11,7 +11,7 @@ package struct HandsetLayout {
     package static let gap: CGFloat = 10
 
     package init(info: DisplayInfo, points: CGSize, millimeters: CGSize, visible: CGSize,
-                 zoom: CGFloat = 1, calibration: CGFloat = 1) {
+                 zoom: CGFloat = 1, calibration: CGFloat = 1, sideTools: Bool = true) {
         let w = points.width / millimeters.width
         let h = points.height / millimeters.height
         // Some remote or virtual screens report zero or implausible EDID sizes.
@@ -32,7 +32,7 @@ package struct HandsetLayout {
             content = logical * (750 / max(logical.width, logical.height))
             target = CGSize(width: content.width + 18, height: content.height + 18)
         }
-        let maxWidth = max(1, visible.width - Self.toolWidth - Self.gap)
+        let maxWidth = max(1, visible.width - (sideTools ? Self.toolWidth + Self.gap : 0))
         actualScale = min(max(0.4, zoom), maxWidth / target.width, max(1, visible.height) / target.height)
         body = target * actualScale
         let size = content * actualScale
