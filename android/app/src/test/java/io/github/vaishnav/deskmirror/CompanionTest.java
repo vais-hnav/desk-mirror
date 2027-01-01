@@ -10,6 +10,7 @@ import android.app.KeyguardManager;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
+import android.os.Build;
 import android.os.Looper;
 import android.view.View;
 import android.view.ViewGroup;
@@ -24,8 +25,15 @@ import org.robolectric.util.ReflectionHelpers;
 
 /** JVM models for Android lifecycle and permissions. These do not replace a phone run. */
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk = {33, 35})
+@Config(sdk = {33, 34, 35, 36, 37})
 public class CompanionTest {
+    private static void grantConnection(Application app) {
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS);
+        if (Build.VERSION.SDK_INT >= 37) {
+            shadowOf(app).grantPermissions(Manifest.permission.ACCESS_LOCAL_NETWORK);
+        }
+    }
+
     private static View find(View view, String title) {
         if (view instanceof TextView text && title.contentEquals(text.getText())) return view;
         if (view instanceof ViewGroup group) {
@@ -39,7 +47,7 @@ public class CompanionTest {
 
     @Test public void openingTheAppOffersBothPairingChoicesAndStopStaysStopped() {
         Application app = RuntimeEnvironment.getApplication();
-        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS);
+        grantConnection(app);
         var link = Robolectric.buildService(PhoneService.class).create();
         var intent = new Intent(app, PhoneService.class);
         shadowOf(app).setComponentNameAndServiceForBindServiceForIntent(
@@ -68,7 +76,7 @@ public class CompanionTest {
     @Test public void visibleServiceStartsIdleAndStopsWithoutPairing() {
         var controller = Robolectric.buildService(PhoneService.class).create();
         var service = controller.get();
-        shadowOf((Application) service.getApplicationContext()).grantPermissions(Manifest.permission.POST_NOTIFICATIONS);
+        grantConnection((Application) service.getApplicationContext());
         assertFalse(service.running());
         service.onStartCommand(new Intent(service, PhoneService.class), 0, 1);
         assertTrue(service.running());
@@ -86,7 +94,8 @@ public class CompanionTest {
 
     @Test public void returningPhonePromptsOnceAfterFocusAndUnlock() throws Exception {
         Application app = RuntimeEnvironment.getApplication();
-        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS, Manifest.permission.RECORD_AUDIO);
+        grantConnection(app);
+        shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO);
         var link = Robolectric.buildService(PhoneService.class).create();
         var service = link.get();
         var intent = new Intent(app, PhoneService.class);

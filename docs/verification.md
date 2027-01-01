@@ -15,7 +15,7 @@ The `screenToSocketRoundTrip` test starts the real Mac listener with a temporary
 
 For a negative control, changing the expected first x-coordinate in a disposable copy of `tools/StreamProbe.java` from hex `4000` to `4001` must produce an unexpected-input error. The unchanged probe must pass. The test is sensitive to a one-unit error in the transmitted coordinate even if it would round to the same Android pixel.
 
-The narrower tests cover malformed and fragmented frames, a wrong certificate, reusing a pairing invitation, a stale launch ID, valid reconnect, and Forget. Android JVM tests model the activity and service on Android 13 and 15. They simulate a completed connection to check that the capture prompt waits for focus and unlock, cancellation stays cancelled and a late grant after Mac closure does nothing.
+The narrower tests cover malformed and fragmented frames, a wrong certificate, reusing a pairing invitation, a stale launch ID, valid reconnect, and Forget. Android JVM tests model the activity and service on each Android version from 13 through 17 (API 33–37). They simulate a completed connection to check that the capture prompt waits for focus and unlock, cancellation stays cancelled and a late grant after Mac closure does nothing.
 
 ## Physical acceptance checks
 
